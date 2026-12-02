@@ -17,6 +17,7 @@ import {
   getReachabilityContextKey,
   getSphereInventoryItemKey,
   getSphereReachabilityWithPlacedDungeonKeys,
+  isDungeonKeyName,
   isOwnDungeonKeyForPath,
   placedOwnDungeonKeySignature,
   withoutFoundCopies,
@@ -142,7 +143,7 @@ export function isHardRequiredItemForBoss(placement: SpherePlacement | undefined
  * items that fail alone are tried as well, and a pair that completes it makes
  * both candidates.
  */
-const sphereSoftBossCandidateCache = new Map<string, Set<string>>();
+const sphereSoftBossCandidateCache = new Map<string, SoftPathAnalysis>();
 
 function collectExpressionItems(expression: unknown, macroStack: Set<string>, into: Set<string>): void {
   const macros = (data.sphereMacros ?? {}) as Record<string, unknown>;
@@ -194,13 +195,29 @@ function getBossDungeonItemKeys(bossLocation: string): Set<string> {
 }
 
 export function getPossiblePathItemKeysForBoss(bossName: string): Set<string> {
+  return getSoftPathAnalysis(bossName).candidates;
+}
+
+/**
+ * What getPossiblePathItemKeysForBoss worked its answer out from: the stripped
+ * inventory, the items that were stripped from it, and the world it asked in -
+ * for createPathAnswerContext to ask again with what the run has found.
+ */
+interface SoftPathAnalysis {
+  candidates: Set<string>;
+  floor: string[] | null;
+  optional: Set<string>;
+  options: ReachabilityOptions;
+}
+
+function getSoftPathAnalysis(bossName: string): SoftPathAnalysis {
+  const none: SoftPathAnalysis = { candidates: new Set(), floor: null, optional: new Set(), options: {} };
   const bossLocation = getBossLocation(bossName);
-  if (!bossLocation) return new Set();
+  if (!bossLocation) return none;
   const cacheKey = `${bossAnswerWorldKey()}|${placedOwnDungeonKeySignature()}|${normalize(bossName)}`;
   const cached = sphereSoftBossCandidateCache.get(cacheKey);
   if (cached) return cached;
 
-  const none = new Set<string>();
   const bossKey = normalize(bossLocation);
   const maximal = getMaximalSphereLogicInventory();
   const reaches = (items: string[], options: ReachabilityOptions) =>
@@ -220,10 +237,18 @@ export function getPossiblePathItemKeysForBoss(bossName: string): Set<string> {
     }
   }
 
-  const universe = [...getBossDungeonItemKeys(bossLocation)].filter((key) =>
-    maximal.some((item) => getSphereInventoryItemKey(item) === key)
-  );
   const copiesOf = (key: string) => maximal.filter((item) => getSphereInventoryItemKey(item) === key);
+  // The dungeon's own keys are never stripped. Keys nobody has recorded stay
+  // free (getSphereReachabilityWithPlacedDungeonKeys), and stripped they were
+  // only handed back once every chest that might hold one was reachable - so
+  // the fourth Dragon Roost key "might" have been in the Big Key Chest, and the
+  // Deku Leaf and Magic that open it passed as a pair, settling Gohma before
+  // anything was known. A key recorded in a chest still has to be fetched from
+  // it, which is what makes what opens that chest count.
+  const universe = [...getBossDungeonItemKeys(bossLocation)].filter((key) => {
+    const copies = copiesOf(key);
+    return copies.length > 0 && !isOwnDungeonKeyForPath(copies[0]);
+  });
   // Stripping an item leaves whatever the seed starts you with - a starting
   // Sword still defeats the Mothulas, so nothing that could stand in for it
   // there is ever what the boss turns on.
@@ -233,33 +258,30 @@ export function getPossiblePathItemKeysForBoss(bossName: string): Set<string> {
     .reduce((inventory, key) => withoutFoundCopies(inventory, key), maximal);
 
   const candidates = new Set<string>();
+  const optional = universe.filter((key) => !cannotDoWithout.includes(key) && copiesOf(key).length);
   // Nothing optional stands in the way, so nothing optional can be the path
   // item either.
   if (!reaches(floor, options)) {
-    const optional = universe.filter((key) => !cannotDoWithout.includes(key) && copiesOf(key).length);
-    // Own-dungeon keys can be half of a pair, but are never anyone's path item.
-    const canBePathItem = (key: string) => !isOwnDungeonKeyForPath(copiesOf(key)[0]);
     const restoring = (keys: string[]) => [
       ...floor.filter((item) => !keys.includes(getSphereInventoryItemKey(item))),
       ...keys.flatMap(copiesOf)
     ];
     const alone = new Set(optional.filter((key) => reaches(restoring([key]), options)));
-    alone.forEach((key) => {
-      if (canBePathItem(key)) candidates.add(key);
-    });
+    alone.forEach((key) => candidates.add(key));
     // Only pairs of items that fail alone: with one that works by itself, the
     // other is along for the ride.
     const notAlone = optional.filter((key) => !alone.has(key));
     notAlone.forEach((key, index) => {
       notAlone.slice(index + 1).forEach((other) => {
         if (!reaches(restoring([key, other]), options)) return;
-        if (canBePathItem(key)) candidates.add(key);
-        if (canBePathItem(other)) candidates.add(other);
+        candidates.add(key);
+        candidates.add(other);
       });
     });
   }
-  sphereSoftBossCandidateCache.set(cacheKey, candidates);
-  return candidates;
+  const analysis: SoftPathAnalysis = { candidates, floor, optional: new Set(optional), options };
+  sphereSoftBossCandidateCache.set(cacheKey, analysis);
+  return analysis;
 }
 
 /**
@@ -308,61 +330,117 @@ function getNeededCopiesForBoss(bossName: string, itemKey: string): number | nul
   return needed;
 }
 
-/** Whether a recorded copy can be a boss's path item - see createPathCopyFilter. */
-export type PathCopyFilter = (placement: SpherePlacement, bossName: string) => boolean;
-
 /**
- * Which recorded copies of an item can be a boss's path item.
- *
- * The tests above ask whether the boss needs the item at all, every copy
- * withheld. But a path item is one location's: the boss can't be reached with
- * that location's item taken away (calculatePossiblePathLocations upstream).
- * Where the boss needs fewer copies than were found, the earliest ones in
- * sphere order are obtained without the later ones, so taking a later one away
- * leaves the boss where it was - it is no one's path item. Two Magic Meters
- * where one is enough: only the first answers a boss, and the second can't
- * stand in for another boss's path item beside it.
- *
- * Copies in the same sphere are all kept, as is every copy while the spheres
- * don't place enough of them to tell.
+ * What the run has recorded, for the item tests above to be read against. They
+ * ask about the item pool, every copy withheld - but a path item is one
+ * location's: the boss can't be reached with that location's item taken away,
+ * everything else where it is (calculatePossiblePathLocations upstream). Found
+ * placements can show a recorded item isn't that, never that it is.
  */
-export function createPathCopyFilter(
+export interface PathAnswerContext {
+  /**
+   * Whether this copy is one the boss could be reached with. Where the boss
+   * needs fewer copies than were found, the earliest in sphere order are got
+   * without the later ones, so taking a later one away leaves the boss where it
+   * was. Two Magic Meters where one is enough: only the first answers a boss.
+   * Copies tied in sphere, or ones the spheres can't place, are all kept.
+   */
+  isNeededCopy: (placement: SpherePlacement, bossName: string) => boolean;
+  /**
+   * Whether an item that could be the boss's path item (getPossiblePathItemKeys
+   * ForBoss) still could be beside what was found. That test strips the boss's
+   * dungeon to what it can't do without and asks which items complete it - but
+   * where what was found without this item completes it already, the boss
+   * doesn't turn on this one. Dragon Roost wants the Deku Leaf or Ice Arrows, or
+   * the hanging platform cut down: with the Leaf found on Windfall and a Sword
+   * to start with, a Bow found inside answers nothing.
+   */
+  stillPossibleBesideFound: (placement: SpherePlacement, bossName: string) => boolean;
+}
+
+export function createPathAnswerContext(
   placements: SpherePlacement[],
-  sphereOf: (location: string) => number | undefined
-): PathCopyFilter {
+  calculation: SphereCalculationResult,
+  relativeUnknown?: RelativeUnknownResult
+): PathAnswerContext {
+  const spheres = calculation.locationSpheresWithHeld ?? calculation.locationSpheres;
+  const sphere = (placement: SpherePlacement) => {
+    const value = spheres[normalize(placement.location)];
+    return Number.isInteger(value) ? value : Number.POSITIVE_INFINITY;
+  };
+  const keyOf = (placement: SpherePlacement) => getSphereInventoryItemKey(placement.item, placement.location);
   const byKey = new Map<string, SpherePlacement[]>();
   placements.forEach((placement) => {
-    const key = getSphereInventoryItemKey(placement.item, placement.location);
+    const key = keyOf(placement);
     if (!key) return;
     if (!byKey.has(key)) byKey.set(key, []);
     byKey.get(key)!.push(placement);
   });
-  const sphere = (placement: SpherePlacement) => sphereOf(placement.location) ?? Number.POSITIVE_INFINITY;
-  return (placement, bossName) => {
-    const key = getSphereInventoryItemKey(placement.item, placement.location);
-    const copies = key ? byKey.get(key) : undefined;
-    if (!key || !copies || copies.length < 2) return true;
-    return isAmongNeededCopies(sphere(placement), copies.map(sphere), getNeededCopiesForBoss(bossName, key));
-  };
-}
 
-/** The sphere order createPathCopyFilter ranks copies by: before the pare-down moved anything. */
-export function pathCopySphereOf(calculation: SphereCalculationResult): (location: string) => number | undefined {
-  const spheres = calculation.locationSpheresWithHeld ?? calculation.locationSpheres;
-  return (location) => {
-    const sphere = spheres[normalize(location)];
-    return Number.isInteger(sphere) ? sphere : undefined;
+  // Who leans on whom: a placement whose location needed another's item can't
+  // count as found without it.
+  const dependents = new Map<string, string[]>();
+  placements.forEach((placement) => {
+    const needs = new Set([
+      ...(calculation.dependencies[normalize(placement.location)] ?? []),
+      ...(relativeUnknown?.dependencies.get(placement.id) ?? [])
+    ]);
+    needs.forEach((sourceId) => {
+      if (!dependents.has(sourceId)) dependents.set(sourceId, []);
+      dependents.get(sourceId)!.push(placement.id);
+    });
+  });
+  const leaningOn = (placementId: string): Set<string> => {
+    const reached = new Set([placementId]);
+    const pending = [placementId];
+    while (pending.length) {
+      (dependents.get(pending.pop()!) ?? []).forEach((id) => {
+        if (reached.has(id)) return;
+        reached.add(id);
+        pending.push(id);
+      });
+    }
+    return reached;
+  };
+
+  const answers = new Map<string, boolean>();
+  return {
+    isNeededCopy: (placement, bossName) => {
+      const key = keyOf(placement);
+      const copies = key ? byKey.get(key) : undefined;
+      if (!key || !copies || copies.length < 2) return true;
+      return isAmongNeededCopies(sphere(placement), copies.map(sphere), getNeededCopiesForBoss(bossName, key));
+    },
+    stillPossibleBesideFound: (placement, bossName) => {
+      const cacheKey = `${placement.id}|${bossName}`;
+      const cached = answers.get(cacheKey);
+      if (cached !== undefined) return cached;
+      const soft = getSoftPathAnalysis(bossName);
+      const bossLocation = getBossLocation(bossName);
+      let possible = true;
+      if (soft.floor && bossLocation) {
+        const without = leaningOn(placement.id);
+        const found = placements
+          .filter((other) => !without.has(other.id) && !isDungeonKeyName(other.item) && soft.optional.has(keyOf(other)))
+          .map((other) => other.item);
+        possible = !getSphereReachabilityWithPlacedDungeonKeys([...soft.floor, ...found], soft.options).has(normalize(bossLocation));
+      }
+      answers.set(cacheKey, possible);
+      return possible;
+    }
   };
 }
 
 /**
  * Either test: the item the boss cannot do without, or one it could turn on -
- * and, given the run's copies, one of the copies it could be reached with.
+ * read against what the run has recorded, when it is given (PathAnswerContext).
  */
-export function answersPathBoss(placement: SpherePlacement | undefined, bossName: string, copyFilter?: PathCopyFilter): boolean {
+export function answersPathBoss(placement: SpherePlacement | undefined, bossName: string, context?: PathAnswerContext): boolean {
   if (!placement) return false;
-  if (copyFilter && !copyFilter(placement, bossName)) return false;
-  return isHardRequiredItemForBoss(placement, bossName) || isPossiblePathItemForBoss(placement, bossName);
+  if (context && !context.isNeededCopy(placement, bossName)) return false;
+  if (isHardRequiredItemForBoss(placement, bossName)) return true;
+  if (!isPossiblePathItemForBoss(placement, bossName)) return false;
+  return !context || context.stillPossibleBesideFound(placement, bossName);
 }
 
 export function buildPathBossLocationIcons(
@@ -373,7 +451,7 @@ export function buildPathBossLocationIcons(
   const bossesByLocation = new Map<string, string[]>();
   const collectedPlacements = knowledge.placements.filter((placement) => !placement.fromHint);
   const placementsById = new Map(collectedPlacements.map((placement) => [placement.id, placement]));
-  const copyFilter = createPathCopyFilter(knowledge.placements, pathCopySphereOf(calculation));
+  const answerContext = createPathAnswerContext(knowledge.placements, calculation, relativeUnknown);
   const occupiedLocationKeys = new Set(knowledge.placements.map((placement) => normalize(placement.location)));
   const availableLocations = unique([...calculation.sphereLocations.flatMap((locations) => locations || []), ...(relativeUnknown.availableLocations || [])]).filter(
     (location) => !occupiedLocationKeys.has(normalize(location)) && !isLocationMarked(location)
@@ -440,7 +518,7 @@ export function buildPathBossLocationIcons(
       // One boss: any hard-required item in the tree is its path item. Left
       // exactly as it was, short-circuit included - the branch model below is
       // only needed once bosses have to compete for distinct items.
-      const resolved = [...treeSourceIds].some((sourceId) => answersPathBoss(placementsById.get(sourceId), group.bosses[0], copyFilter));
+      const resolved = [...treeSourceIds].some((sourceId) => answersPathBoss(placementsById.get(sourceId), group.bosses[0], answerContext));
       if (resolved) return;
       treeAvailableLocations.forEach((location) => addBoss(location, group.bosses[0]));
       return;
@@ -468,7 +546,7 @@ export function buildPathBossLocationIcons(
         const placement = byId.get(placementId);
         return placement ? placementDependencies(placement) : [];
       },
-      isHardRequired: (placementId, slot) => answersPathBoss(byId.get(placementId), slotBoss.get(slot)!, copyFilter),
+      isHardRequired: (placementId, slot) => answersPathBoss(byId.get(placementId), slotBoss.get(slot)!, answerContext),
       availableLocations: treeAvailableLocations,
       locationDependenciesOf: locationDependencies,
       isAreaLocation: (location) => hintedAreaLocations.has(normalize(location))
