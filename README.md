@@ -294,7 +294,9 @@ closest item, area, location or boss, so short forms work.
 
 Common abbreviations work for areas, for example **FF**, **DRI**, **DRC**, **FW**, **FH**,
 **GT**, **NFI** and **SFI**, and for bosses, for example **KD**. A line the tracker can't read
-confidently shows up under **Review** in the Hint Panel.
+confidently shows up under **Review** in the Hint Panel, with the guessed name in orange in stream
+mode; hover it to see what else it could mean. The part it is sure of still counts: `wind to kal`
+could be Windfall Island or the Wind Temple, but it still makes Kalle Demos a required boss.
 
 Right-clicking a hint card in the Hint Panel, or a hint card on the Sphere Tracker, deletes its
 line from the notes.

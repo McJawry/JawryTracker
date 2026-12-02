@@ -32,6 +32,12 @@ export interface Hint {
   requirement: RequirementAlias | null;
   needsReview: boolean;
   /**
+   * Which sides of a path, item or location hint the parser had to guess at.
+   * "wind to kal" could be Windfall Island or the Wind Temple, but it's a path
+   * to Kalle Demos either way - what the sure side names still counts.
+   */
+  unsureSides?: Array<"left" | "right">;
+  /**
    * What a "no" line checks off: whole areas, or single locations. Kept as
    * names and resolved to locations when asked (locations.ts), so an area's
    * checks keep up with entrances found after the line was written.

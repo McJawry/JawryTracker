@@ -152,6 +152,15 @@ function parsePathAreas(text: string): MatchResult[] {
   return best ?? [whole];
 }
 
+function isUnsure(match: MatchResult): boolean {
+  return match.confidence === "unknown" || match.confidence === "ambiguous";
+}
+
+/**
+ * `areaMatches` are every area the hint names - a path hint's left side, an
+ * item hint's right - and each of them is part of whether that side is sure,
+ * not just the first: "Outset, Windfall and Wnd to Gohma" read as sure.
+ */
 function buildHint(
   type: "path" | "item" | "location",
   line: string,
@@ -159,11 +168,17 @@ function buildHint(
   first: MatchResult,
   second: MatchResult,
   requirement: RequirementAlias | null,
-  areas?: string[]
+  areaMatches?: MatchResult[]
 ): Hint {
-  const needsReview = [first.confidence, second.confidence].some((confidence) => confidence === "unknown" || confidence === "ambiguous");
-  const reviewNotes = [first, second]
-    .filter((match) => match.confidence === "unknown" || match.confidence === "ambiguous")
+  const areas = areaMatches?.map((match) => match.name);
+  const leftMatches = type === "path" && areaMatches?.length ? areaMatches : [first];
+  const rightMatches = type === "item" && areaMatches?.length ? areaMatches : [second];
+  const unsureSides: Array<"left" | "right"> = [];
+  if (leftMatches.some(isUnsure)) unsureSides.push("left");
+  if (rightMatches.some(isUnsure)) unsureSides.push("right");
+  const needsReview = unsureSides.length > 0;
+  const reviewNotes = [...leftMatches, ...rightMatches]
+    .filter(isUnsure)
     .map((match) => match.note)
     .join("; ");
 
@@ -180,7 +195,8 @@ function buildHint(
       detail: needsReview ? reviewNotes : "Path hint",
       mapTarget: first.name,
       requirement: null,
-      needsReview
+      needsReview,
+      unsureSides
     };
   }
 
@@ -197,7 +213,8 @@ function buildHint(
       detail: needsReview ? reviewNotes : "Item hint",
       mapTarget: second.name,
       requirement,
-      needsReview
+      needsReview,
+      unsureSides
     };
   }
 
@@ -211,7 +228,8 @@ function buildHint(
     detail: needsReview ? reviewNotes : "Location hint",
     mapTarget: getAreaFromLocation(second.name),
     requirement,
-    needsReview
+    needsReview,
+    unsureSides
   };
 }
 
@@ -281,7 +299,7 @@ function parseLine(rawLine: string, lineNumber: number): Hint | null {
   if (pathParts && !isNoteToMomItemHint(line)) {
     const areas = parseHintAreas(pathParts[1]);
     const boss = findBestBoss(pathParts[2]);
-    return buildHint("path", line, lineNumber, areas[0], boss, null, areas.map((match) => match.name));
+    return buildHint("path", line, lineNumber, areas[0], boss, null, areas);
   }
 
   const itemLocationParts = line.match(/^(.+?)\s+(?:at|in|on)\s+(.+)$/i);
@@ -293,7 +311,7 @@ function parseLine(rawLine: string, lineNumber: number): Hint | null {
     // Several areas can only mean the hint is naming places, not one check -
     // and it is still one item, sitting wherever they all reach.
     if (areas.length > 1) {
-      return buildHint("item", line, lineNumber, item, areas[0], parsedItem.requirement, areas.map((match) => match.name));
+      return buildHint("item", line, lineNumber, item, areas[0], parsedItem.requirement, areas);
     }
     const location = findBestLocation(destinationText);
     const area = areas[0];

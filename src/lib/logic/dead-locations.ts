@@ -116,9 +116,11 @@ export function decideUnrequiredDungeons(input: {
 function getKnownRequiredBosses(): string[] {
   const bosses = Object.keys(REQUIRED_BOSS_OPTION_KEYS);
   const known = new Set(bosses.filter((boss) => data.requiredBosses.has(normalize(boss))));
-  // Path hints only ever point at the required bosses and Ganondorf.
+  // Path hints only ever point at the required bosses and Ganondorf. Only the
+  // boss has to be sure: "wind to kal" might mean Windfall Island or the Wind
+  // Temple, and is a path to Kalle Demos either way.
   hints
-    .filter((hint) => hint.type === "path" && !hint.needsReview)
+    .filter((hint) => hint.type === "path" && !hint.unsureSides?.includes("right"))
     .forEach((hint) => {
       const boss = bosses.find((name) => normalize(name) === normalize(hint.right.name));
       if (boss) known.add(boss);
@@ -418,8 +420,13 @@ function getItemsAtFoolishPlaces(
   const isFoolishCheck = (location: string) => foolish.has(normalize(location)) && !bossItems.has(normalize(location));
 
   const labeled = hints.filter((hint) => (hint.type === "item" || hint.type === "location") && !hint.needsReview);
+  // An item a hint calls required matters wherever the hint put it, so only
+  // the item has to be sure.
   const mattering = new Set(
-    labeled.filter((hint) => hint.requirement && hint.requirement.key !== "not-required").map((hint) => normalize(hint.left.name))
+    hints
+      .filter((hint) => (hint.type === "item" || hint.type === "location") && !hint.unsureSides?.includes("left"))
+      .filter((hint) => hint.requirement && hint.requirement.key !== "not-required")
+      .map((hint) => normalize(hint.left.name))
   );
   const found = [
     ...labeled
@@ -544,13 +551,16 @@ export function findDeadLocations(): DeadLocationReport {
 
   // A check hinted to hold something that matters is never dead, whatever
   // else says so - one of the two lines is a typo, and it is not this one.
+  // Only the check has to be sure, not what the hint says is in it.
   // Nor is beating Ganondorf, which is the goal rather than a check, or any
   // boss race mode may still ask for: its heart container is how the tracker
   // records it beaten, and a dungeon hinted foolish can still be a required
   // one, its boss to beat with nothing in it worth having.
   const kept = new Set(
     hints
-      .filter((hint) => hint.type === "location" && !hint.needsReview && hint.requirement && hint.requirement.key !== "not-required")
+      .filter(
+        (hint) => hint.type === "location" && !hint.unsureSides?.includes("right") && hint.requirement && hint.requirement.key !== "not-required"
+      )
       .map((hint) => normalize(hint.right.name))
   );
   kept.add(normalize(BOSS_LOCATIONS.Ganondorf));

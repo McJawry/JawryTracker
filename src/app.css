@@ -1984,6 +1984,18 @@ body.stream-mode .hint-line-text {
   display: none;
 }
 
+/* A guessed area or boss looks the way a guessed item does. The card's Review
+   badge and reason are hidden on stream, and a path hint has no item box to
+   carry one, so a guess read exactly like a sure hint. */
+body.stream-mode .hint-side.unsure .hint-name {
+  background: #f4c88f;
+}
+
+body.stream-mode .hint-side.unsure .boss-image {
+  border-radius: 6px;
+  background: #f4c88f;
+}
+
 .hint-status {
   display: inline-flex;
   align-items: center;
