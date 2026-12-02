@@ -38,6 +38,9 @@
 
   const leftBadge = $derived(getItemNumberBadge(hint.left.name));
   const showLeftStatus = $derived(Boolean(hint.requirement || hint.needsReview));
+  // The sides that were guessed at. Foolish and "no" lines only name an area,
+  // on the left.
+  const unsureSides = $derived(hint.unsureSides ?? (hint.needsReview ? ["left"] : []));
 </script>
 
 <article class={cardClass} oncontextmenu={(event) => { event.preventDefault(); removeHintLine(hint.lineNumber); }}>
@@ -56,7 +59,13 @@
 
 {#snippet side(hintSide: HintSide, position: "left" | "right")}
   <!-- The full list of areas when the label had to summarise them. -->
-  <div class="hint-side {position} {hintSide.kind}" title={hint.areas && hint.areas.length > 3 ? hint.areas.join(", ") : undefined}>
+  <!-- A guessed side says what else it could be - on stream, where the line
+       below the card is hidden, that's the only place it shows. -->
+  <div
+    class="hint-side {position} {hintSide.kind}"
+    class:unsure={unsureSides.includes(position)}
+    title={hint.areas && hint.areas.length > 3 ? hint.areas.join(", ") : unsureSides.includes(position) ? hint.detail : undefined}
+  >
     {#if hintSide.image}
       {#if hintSide.kind === "boss"}
         <!-- Portrait only: the artwork identifies the boss, and the name
