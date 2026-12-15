@@ -1,3 +1,4 @@
+mod engine_watch;
 mod race_display;
 
 // Learn more about Tauri commands at https://tauri.app/develop/calling-rust/
@@ -28,13 +29,9 @@ fn use_portable_data_dir() {
         return;
     }
 
-    // create_dir_all can succeed on a path that still refuses file writes, so
-    // probe with a real file before committing to portable mode.
-    let probe = data_dir.join(".write-test");
-    if std::fs::write(&probe, b"").is_err() {
+    if !engine_watch::can_write(&data_dir) {
         return;
     }
-    let _ = std::fs::remove_file(&probe);
 
     std::env::set_var("WEBVIEW2_USER_DATA_FOLDER", data_dir.join("webview"));
     std::env::set_var("JAWRYTRACKER_PORTABLE_DIR", data_dir);
@@ -59,7 +56,7 @@ pub fn run() {
     // replace itself on Windows (Tauri's updater installs via NSIS/MSI). The
     // frontend pieces are kept unwired in tauri/updater.ts +
     // UpdateNotice.svelte for whenever it comes back.
-    tauri::Builder::default()
+    let builder = tauri::Builder::default()
         // Registered first, as this plugin requires. A second copy hands its
         // arguments to the one already running and exits, rather than starting
         // a rival that shares this one's data folder - both the WebView2
@@ -75,8 +72,18 @@ pub fn run() {
         }))
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
-        .plugin(tauri_plugin_fs::init())
-        .invoke_handler(tauri::generate_handler![greet, portable_data_dir, race_display::serve_race_display, race_display::serve_solo_display])
+        .plugin(tauri_plugin_fs::init());
+    #[cfg(target_os = "windows")]
+    let builder = builder.plugin(engine_watch::init());
+    builder
+        .invoke_handler(tauri::generate_handler![
+            greet,
+            portable_data_dir,
+            race_display::serve_race_display,
+            race_display::serve_solo_display,
+            engine_watch::remember_run,
+            engine_watch::take_recovered_run
+        ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }

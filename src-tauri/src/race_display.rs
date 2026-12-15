@@ -9,6 +9,10 @@
 //! changes: a request that finds nothing new waits for something to be. The
 //! addresses never change, so a stream's OBS scenes are set up once.
 //!
+//! OBS can be opened before the tracker, and stay open after it: a worker
+//! served from here (`/stream-worker.js`), which OBS's browser keeps, has the
+//! sources wait for the tracker rather than fail to load - see stream_worker.js.
+//!
 //! Listens only while there is something to show - a tracker used on its own,
 //! without the solo browser source, listens on no port. Plain `std::net`
 //! rather than a server crate: it only ever answers a handful of GETs from the
@@ -24,6 +28,11 @@ use tauri::AppHandle;
 const PORT: u16 = 4747;
 /// How long a request for the solo run waits for it to change before answering anyway.
 const SOLO_WAIT: Duration = Duration::from_secs(20);
+
+/// What a display shows until there's a tracker to load it from.
+const WAITING_PAGE: &str = include_str!("stream_waiting.html");
+/// The worker that shows it, with the page still to be put in.
+const STREAM_WORKER: &str = include_str!("stream_worker.js");
 
 /// The race the display should follow, as `/race.json` serves it.
 static RACE: Mutex<Option<String>> = Mutex::new(None);
@@ -153,6 +162,12 @@ fn respond(app: &AppHandle, mut stream: TcpStream) -> std::io::Result<()> {
         return send(&mut stream, "200 OK", "application/json", body.as_bytes(), &json_headers);
     }
 
+    if path == "/stream-worker.js" {
+        let page = serde_json::to_string(WAITING_PAGE)?;
+        let worker = STREAM_WORKER.replace("\"__WAITING_PAGE__\"", &page);
+        return send(&mut stream, "200 OK", "text/javascript", worker.as_bytes(), &[("Cache-Control", "no-cache")]);
+    }
+
     // A dev build has no bundled pages to serve; the dev server has them, and
     // they're passed on from here. It used to send OBS to the dev server's
     // own address instead, which OBS then reloaded the page from - so a
@@ -177,7 +192,8 @@ fn pass_to_dev_server(dev_url: &tauri::Url, request_line: &str, headers: &[Strin
     let host = dev_url.host_str().unwrap_or("localhost");
     let port = dev_url.port_or_known_default().unwrap_or(80);
     let Ok(mut server) = TcpStream::connect((host, port)) else {
-        return send(client, "502 Bad Gateway", "text/plain", b"The dev server isn't running", &[]);
+        // A display waits for it as it does for the tracker.
+        return send(client, "503 Service Unavailable", "text/html; charset=utf-8", WAITING_PAGE.as_bytes(), &[("Cache-Control", "no-store")]);
     };
     server.set_read_timeout(Some(Duration::from_secs(30)))?;
     let mut head = format!("{}\r\nHost: {host}:{port}\r\nConnection: close\r\n", request_line.trim_end());

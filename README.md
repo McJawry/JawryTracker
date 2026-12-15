@@ -435,6 +435,14 @@ Open **Settings** from the Control Panel.
     **Transparent background** and **Generic Triforce shards** work the same as a race's browser sources (see
     [Race Tracking](#race-tracking)) and share their settings. It shows whatever your tracker
     shows, in a race too. Turned off, the tracker listens on no port at all.
+
+    OBS and the tracker can be opened in any order, and the tracker restarted: a source waits
+    for the tracker and comes back by itself. That takes one load with the tracker open, so add
+    the source with the tracker running. A source added with version 0.7.0 or older needs its
+    **Refresh** button in OBS pressed once. Only press **Refresh** while the tracker is open,
+    and leave the source's **Refresh browser when scene becomes active** off: OBS then skips the
+    part that waits, and a source refreshed with the tracker closed stays empty until it's
+    refreshed again.
 - **Appearance**:
   - Page background and panel colors, item icon size and hint arrow position.
   - Each dungeon's keys have their own color on the hint cards, the map and the Sphere Tracker:
@@ -467,6 +475,10 @@ folder** (`Documents/JawryTracker`, shared by every copy of the app on the compu
 - If the app ever starts with an empty run, it restores from `autosave.json`. To move a run to
   another copy of the app, copy that file into the other copy's `data` folder before starting it,
   or use **Load autosave file…**.
+- If the part of Windows that draws the tracker's windows (WebView2) crashes, the tracker restarts
+  itself with your run. A USB drive that disconnects for a moment can cause that when the tracker
+  runs from it. The tracker then waits for the drive to come back before it restarts. After three
+  restarts in a row it stops and says so.
 - **Load saves → Save as** keeps a named copy that the autosave never overwrites. **Load run from
   savefile** brings it back.
 - **Refresh Autosave** re-reads this copy's `autosave.json`, for example after you swapped the
@@ -551,7 +563,8 @@ shows none of it.
   to OBS as a **Browser Source**, at the size shown above the address. It shows that runner's own items and dungeon row on a
   transparent background, scaled to the source's size. The address stays the same from one race
   to the next, so the OBS scene only needs setting up once. It shows while your tracker is
-  hosting.
+  hosting, and waits for it otherwise, the same way as the solo browser source (see
+  [Settings](#settings)). Add it to OBS while you're hosting.
   - The dungeon row's crosses and checks go by what the host's tracker knows from all the runs
     together, as every runner races the same dungeons. A runner's own green checks come from
     the boss heart containers checked in their run.

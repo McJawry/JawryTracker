@@ -16,6 +16,12 @@
 // lags behind (race-delay.ts). `?room=` (and `?relay=`) in the address follow
 // a room directly instead, shown the tracker's way and without a delay.
 //
+// The tracker can be closed and opened again with OBS still showing the page.
+// Whatever the page asked for in between never came - images, the seed's logic -
+// so it loads itself again once the tracker is back, which also gets it the
+// display of a tracker that was updated. A page OBS can't load at all waits for
+// the tracker too: see src-tauri/src/stream_worker.js.
+//
 // Nothing here is ever saved. Every source on a stream shares one browser
 // profile, so a display that wrote its runner's run to storage would hand it
 // to every other display there.
@@ -98,9 +104,16 @@ let raceConfig = "";
 function applyConfig() {
   const value = runnerConfig.trim() ? runnerConfig : raceConfig;
   configQueue = configQueue.then(async () => {
-    if (value === settings.randoConfigText) return;
+    const previous = settings.randoConfigText;
+    if (value === previous) return;
     settings.randoConfigText = value;
-    await restoreRandoSync();
+    try {
+      await restoreRandoSync();
+    } catch {
+      // The logic comes from the tracker, which is closed. Left to fail, the
+      // queue would never take another config.
+      settings.randoConfigText = previous;
+    }
   });
 }
 
@@ -169,14 +182,29 @@ function applyRun(stores: Record<string, string>) {
   STORES.forEach((store) => applyStore(store, typeof stores[store] === "string" ? stores[store] : EMPTY_STORES[store]));
 }
 
+/** The race the host's tracker has on, or null for none. Fails when there's no tracker to ask. */
 async function readHostedRace(): Promise<HostedRace | null> {
-  try {
-    const response = await fetch(`${RACE_DISPLAY_ORIGIN}/race.json`, { cache: "no-store" });
-    const race = JSON.parse((await response.text()) || "null");
-    return race?.relay && race.room ? race : null;
-  } catch {
-    return null;
-  }
+  const response = await fetch(`${RACE_DISPLAY_ORIGIN}/race.json`, { cache: "no-store" });
+  const race = JSON.parse((await response.text()) || "null");
+  return race?.relay && race.room ? race : null;
+}
+
+/** Keeps track of the tracker being there, to load the page again when it's back after being gone. */
+function trackerWatch(): { answered: () => boolean; gone: () => void } {
+  let seen = false;
+  let lost = false;
+  return {
+    /** The tracker answered. True when the page is loading again for it, so there's nothing left to do here. */
+    answered: () => {
+      if (lost) window.location.reload();
+      seen = true;
+      return lost;
+    },
+    /** It didn't. Only a page that had heard from it has anything to put right. */
+    gone: () => {
+      lost = seen;
+    }
+  };
 }
 
 /** Calls `onLook` whenever the look changes - not again for the same one. */
@@ -209,6 +237,7 @@ export function followSoloDisplay(onLook: (look: StreamLook) => void): () => voi
   let version: number | null = null;
   const shown: Partial<Record<RaceStore, string>> = {};
   const showLook = lookShower(onLook);
+  const tracker = trackerWatch();
 
   // Only what changed is loaded again: the notes are read hint by hint.
   function show(run: SoloRun | null) {
@@ -233,11 +262,12 @@ export function followSoloDisplay(onLook: (look: StreamLook) => void): () => voi
           cache: "no-store"
         });
         const answer = await response.json();
-        if (stopped) return;
+        if (stopped || tracker.answered()) return;
         version = Number(answer.version);
         show(answer.run ?? null);
       } catch {
         if (stopped) return;
+        tracker.gone();
         version = null;
         show(null);
         await new Promise((resolve) => setTimeout(resolve, SOLO_RETRY_MS));
@@ -305,10 +335,17 @@ export function followRaceDisplay(slot: number, onLook: (look: StreamLook) => vo
   }
 
   const showLook = lookShower(onLook);
+  const tracker = trackerWatch();
 
   let pollTimer: ReturnType<typeof setTimeout> | undefined;
   async function poll() {
-    const race = await readHostedRace();
+    let race: HostedRace | null = null;
+    try {
+      race = await readHostedRace();
+      if (stopped || tracker.answered()) return;
+    } catch {
+      tracker.gone();
+    }
     if (stopped) return;
     delaySeconds = Math.max(0, Number(race?.delays?.[slot]) || 0);
     follow(race);

@@ -38,6 +38,8 @@
     void loadReferenceData().then(() => {
       if (unmounted) return;
       loaded = true;
+      // Without this, app.html loads the page again after a while.
+      document.documentElement.dataset.streamStarted = "";
       const onLook = (next: StreamLook) => (look = next);
       stop = slot === "solo" ? followSoloDisplay(onLook) : followRaceDisplay(slot, onLook);
     });

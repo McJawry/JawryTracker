@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>JawryTracker</title>
+    <!-- What a stream display shows while there's no tracker to load it from:
+         nothing, on a transparent page. It asks for its own address until the
+         tracker answers, then loads the display. See stream_worker.js. -->
+    <style>
+      html,
+      body {
+        margin: 0;
+        background: transparent;
+      }
+    </style>
+    <script>
+      async function look() {
+        try {
+          const answer = await fetch(location.href, { cache: "no-store" });
+          if (answer.ok) return location.reload();
+        } catch {
+          // Still closed.
+        }
+        setTimeout(look, 2000);
+      }
+      setTimeout(look, 2000);
+    </script>
+  </head>
+  <body></body>
+</html>

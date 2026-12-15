@@ -39,7 +39,15 @@
 // would; the runner's tracker takes that run when it comes back.
 import { untrack } from "svelte";
 import { invoke } from "@tauri-apps/api/core";
-import { CHECKED_KEY, ITEM_STORAGE_KEY, RACE_ACTIVITY_KEY, RACE_EDITS_KEY, SPHERE_STORAGE_KEY, STORAGE_KEY } from "$lib/constants";
+import {
+  CHECKED_KEY,
+  DISPLAY_SERVE_RETRY_MS,
+  ITEM_STORAGE_KEY,
+  RACE_ACTIVITY_KEY,
+  RACE_EDITS_KEY,
+  SPHERE_STORAGE_KEY,
+  STORAGE_KEY
+} from "$lib/constants";
 import {
   mergeRaceRuns,
   RACE_STORES,
@@ -921,8 +929,11 @@ async function serveRaceDisplay(session: RaceSession | null) {
   servedDisplay = display;
   try {
     await invoke("serve_race_display", { race: display });
+    if (race.status.display) setRaceStatus({ display: "" });
   } catch (error) {
     servedDisplay = null;
-    if (session) setRaceStatus({ display: `The stream display can't be served: ${error}` });
+    if (!session) return;
+    setRaceStatus({ display: `The stream display can't be served: ${error}` });
+    setTimeout(scheduleRaceDisplay, DISPLAY_SERVE_RETRY_MS);
   }
 }

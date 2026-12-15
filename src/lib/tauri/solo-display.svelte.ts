@@ -16,6 +16,7 @@ import { itemTrackerState } from "$lib/state/item-tracker.svelte";
 import { dungeonItemsState } from "$lib/state/dungeon-items.svelte";
 import { settings } from "$lib/state/settings.svelte";
 import { data } from "$lib/state/data.svelte";
+import { DISPLAY_SERVE_RETRY_MS } from "$lib/constants";
 import { setSoloDisplayProblem } from "$lib/state/solo-display.svelte";
 import { getTrackedAreaCounts } from "$lib/logic/locations";
 import { getDungeonLooks } from "$lib/logic/dead-locations";
@@ -29,8 +30,9 @@ import { isTauriRuntime } from "./is-tauri";
 const SEND_DELAY_MS = 250;
 
 let started = false;
-/** The run the server has, to send only what's new - null for none. */
-let served: string | null = null;
+/** The run the server has, to send only what's new - null for none, undefined when it couldn't be served. */
+let served: string | null | undefined = null;
+let retryTimer: ReturnType<typeof setTimeout> | undefined;
 
 /** Starts serving the solo browser source while it's turned on. Main window only. */
 export function initSoloDisplay(): void {
@@ -90,13 +92,16 @@ function describeSoloRun(): string {
 
 async function serve(run: string | null) {
   if (!isTauriRuntime() || run === served) return;
+  clearTimeout(retryTimer);
   served = run;
   try {
     await invoke("serve_solo_display", { run });
     setSoloDisplayProblem("");
   } catch (error) {
-    // Tried again with the next change.
-    served = null;
+    // A newer run has gone since, and has its own answer coming.
+    if (served !== run) return;
+    served = undefined;
+    retryTimer = setTimeout(() => void serve(run), DISPLAY_SERVE_RETRY_MS);
     setSoloDisplayProblem(`The browser source can't be served: ${error}`);
   }
 }
