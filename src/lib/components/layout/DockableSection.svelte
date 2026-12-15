@@ -27,6 +27,7 @@
   import SphereLoadingSpinner from "./SphereLoadingSpinner.svelte";
   import SphereFilterMenu from "./SphereFilterMenu.svelte";
   import SphereBoardToggles from "./SphereBoardToggles.svelte";
+  import HintFiltersToggle from "$lib/components/hints/HintFiltersToggle.svelte";
 
   let { sectionId }: { sectionId: string } = $props();
 
@@ -40,10 +41,11 @@
   let sectionEl: HTMLDivElement | undefined = $state();
   let dragOverZone: DropZone | null = $state(null);
 
-  // The title bar is the section's drag handle, but it also hosts the Sphere
-  // Board's scale slider - and dragging a range input inside a
+  // The title bar is the section's drag handle, but it also hosts controls:
+  // the Sphere Board's scale slider - and dragging a range input inside a
   // draggable="true" ancestor starts the ancestor's drag instead of moving
-  // the thumb. Suspending draggable while the pointer is over the slider
+  // the thumb - and the Hint Panel's Filters toggle, where a click that slips
+  // would do the same. Suspending draggable while the pointer is over them
   // keeps both usable.
   let titlebarDraggable = $state(true);
 
@@ -161,6 +163,14 @@
           <SphereFilterMenu />
           <SphereBoardToggles />
           <SphereZoomSlider />
+        </span>
+      {:else if sectionId === "hint-panel"}
+        <span
+          class="dockable-titlebar-control leading"
+          onpointerenter={() => (titlebarDraggable = false)}
+          onpointerleave={() => (titlebarDraggable = true)}
+        >
+          <HintFiltersToggle />
         </span>
       {/if}
       <div class="dockable-titlebar-actions">
