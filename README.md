@@ -50,8 +50,8 @@ what you have found, and shows where each boss path can still lead.
    settings. If you generate a new seed later, ⚙️ and its **Sync** button show ⚠️ until you
    press **Sync**. Your current run never changes on its own.
 4. Press **Start New Tracker** in the Control Panel when you start a new seed. If the seed gives
-   you random starting items, the tracker switches to *KorL+Starting* mode so you can click them
-   in (see [Toolbar](#toolbar)).
+   you random starting items or has KorL hints, the tracker switches to *KorL+Starting* mode so you
+   can mark those items and the areas KorL calls foolish (see [Toolbar](#toolbar)).
 
 ---
 
