@@ -39,7 +39,7 @@
   import RaceTrackingSettings from "./RaceTrackingSettings.svelte";
   import StreamDisplaySettings from "./StreamDisplaySettings.svelte";
   import InfoTip from "$lib/components/shared/InfoTip.svelte";
-  import { SOLO_DISPLAY_SOURCES } from "$lib/constants";
+  import { KEY_ICON_COLOR_BLINDNESS_LABELS, SOLO_DISPLAY_SOURCES } from "$lib/constants";
   import { getStreamSourceSize } from "$lib/logic/race-stream-grid";
   import { soloDisplay } from "$lib/state/solo-display.svelte";
   import { confirmAction } from "$lib/tauri/confirm-dialog";
@@ -377,6 +377,14 @@
     <label class="setting-control hint-arrow-position-setting">
       <span>Hint arrow position</span>
       <input type="range" min="28" max="72" bind:value={settings.hintArrowPosition} onchange={update} />
+    </label>
+    <label class="setting-control">
+      <span>Key icon color blindness</span>
+      <select bind:value={settings.keyIconColorBlindness} onchange={update}>
+        {#each Object.entries(KEY_ICON_COLOR_BLINDNESS_LABELS) as [value, label] (value)}
+          <option {value}>{label}</option>
+        {/each}
+      </select>
     </label>
   </fieldset>
   {/if}

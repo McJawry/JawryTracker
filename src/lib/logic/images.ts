@@ -3,6 +3,8 @@
 import { IMAGE_ROOTS } from "$lib/constants";
 import { DISPLAY_ITEM_ALIASES, DUNGEON_KEY_LOGIC, ITEM_IMAGE_ALIASES, NUMBERED_ITEM_GROUPS } from "$lib/gameData";
 import { trackerAsset } from "$lib/logic/tracker-images";
+import { settings } from "$lib/state/settings.svelte";
+import type { HintSide } from "$lib/state/hints.svelte";
 
 /**
  * Each dungeon's keys have art of their own, tinted so they can be told apart:
@@ -10,6 +12,10 @@ import { trackerAsset } from "$lib/logic/tracker-images";
  * Gods, blue for Earth Temple, yellow for Wind Temple. The tint is multiplied
  * over a grey copy of the plain key - over the big key's own gold, blue came
  * out black and cyan came out green.
+ *
+ * Each kind of color blindness has a set of its own under assets/images/keys:
+ * the same five colors, with the ones that kind confuses told apart by how
+ * light or dark they are.
  */
 const DUNGEON_KEY_IMAGES = new Map(
   DUNGEON_KEY_LOGIC.flatMap(({ dungeon }): Array<[string, string]> => [
@@ -28,7 +34,10 @@ const DUNGEON_KEY_IMAGES = new Map(
  */
 function dungeonItemImage(name: string): string | null {
   const key = DUNGEON_KEY_IMAGES.get(String(name || "").toLowerCase());
-  if (key) return `${IMAGE_ROOTS.items}${encodeURIComponent(key)}.png`;
+  if (key) {
+    const set = settings.keyIconColorBlindness;
+    return `${set === "none" ? IMAGE_ROOTS.items : `${IMAGE_ROOTS.keys}${set}/`}${encodeURIComponent(key)}.png`;
+  }
   const match = /^.+ (dungeon map|compass)$/i.exec(String(name || ""));
   return match ? trackerAsset(match[1].toLowerCase() === "compass" ? "compass_color" : "map_color") : null;
 }
@@ -52,6 +61,14 @@ export function itemImage(name: string): string {
   if (dungeonItem) return dungeonItem;
   const imageName = ITEM_IMAGE_ALIASES[name] || DISPLAY_ITEM_ALIASES[name] || getNumberedItemBaseName(name) || name;
   return `${IMAGE_ROOTS.items}${encodeURIComponent(imageName)}.png`;
+}
+
+/**
+ * The icon for one side of a hint. An item's is looked up as it's drawn rather
+ * than kept on the hint, so a key follows the key icon setting right away.
+ */
+export function hintSideImage(side: HintSide): string | null | undefined {
+  return side.kind === "item" ? itemImage(side.name) : side.image;
 }
 
 export function bossImage(name: string): string {

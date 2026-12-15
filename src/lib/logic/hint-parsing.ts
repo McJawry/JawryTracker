@@ -3,7 +3,7 @@
 // labelForType).
 import { WWRSphereEngine } from "$lib/logic";
 import { REQUIREMENT_ALIASES, type RequirementAlias } from "$lib/gameData";
-import { bossImage, itemImage } from "$lib/logic/images";
+import { bossImage } from "$lib/logic/images";
 import { getAreaFromLocation } from "$lib/logic/data-loading";
 import {
   findBestArea,
@@ -204,7 +204,7 @@ function buildHint(
       type,
       line,
       lineNumber,
-      left: { kind: "item", name: first.name, image: itemImage(first.name) },
+      left: { kind: "item", name: first.name },
       right: { kind: "text", name: second.name },
       title: `${first.name} at ${named.join(", ")}`,
       detail: needsReview ? reviewNotes : "Item hint",
@@ -219,7 +219,7 @@ function buildHint(
     type,
     line,
     lineNumber,
-    left: { kind: "item", name: first.name, image: itemImage(first.name) },
+    left: { kind: "item", name: first.name },
     right: { kind: "text", name: second.name },
     title: `${second.name} rewards ${first.name}`,
     detail: needsReview ? reviewNotes : "Location hint",

@@ -4,7 +4,7 @@
 // they'll appear automatically once it's populated, no rework needed here.
 import { WWRSphereEngine } from "$lib/logic";
 import { BLUE_CHU_JELLY_SECTORS, OLD_MAN_HO_HO_SECTORS, type TrackedArea } from "$lib/gameData";
-import { itemImage } from "$lib/logic/images";
+import { hintSideImage, itemImage } from "$lib/logic/images";
 import { hints, type Hint } from "$lib/state/hints.svelte";
 import { settings } from "$lib/state/settings.svelte";
 import { data } from "$lib/state/data.svelte";
@@ -96,7 +96,7 @@ function hintToIcon(hint: Hint): MapIconData {
     id: getHintIconId(hint),
     type: hint.type,
     title: hint.title,
-    image: hint.left?.image || null,
+    image: (hint.left && hintSideImage(hint.left)) || null,
     itemName: hint.left?.name || ""
   };
 }

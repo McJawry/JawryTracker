@@ -69,6 +69,7 @@ export const DATA_FILES = {
 
 export const IMAGE_ROOTS = {
   items: "/assets/images/items/",
+  keys: "/assets/images/keys/",
   bosses: "/assets/images/bosses/",
   misc: "/assets/images/misc/"
 };
@@ -107,6 +108,17 @@ export interface SphereFilters {
 }
 
 export const DEFAULT_SPHERE_FILTERS: SphereFilters = { paths: false, pathsAndRequired: false, showKeys: false };
+
+/** The key icon sets, by the color blindness each is made for. All but "none" name a folder of icons. */
+export const KEY_ICON_COLOR_BLINDNESS_LABELS = {
+  none: "Off",
+  protanopia: "Protanopia (red-blind)",
+  deuteranopia: "Deuteranopia (green-blind)",
+  tritanopia: "Tritanopia (blue-blind)",
+  achromatopsia: "Achromatopsia (no color)"
+};
+
+export type KeyIconColorBlindness = keyof typeof KEY_ICON_COLOR_BLINDNESS_LABELS;
 
 export interface Settings {
   pageBackground: string;
@@ -163,6 +175,8 @@ export interface Settings {
   automaticLastLocation: boolean;
   mapSize: number | null;
   mapIconSize: number;
+  /** Which set of dungeon key icons to use - see dungeonItemImage() in logic/images.ts. */
+  keyIconColorBlindness: KeyIconColorBlindness;
   hintPanelWidth: number;
   hintArrowPosition: number;
   startingGearShards: number[];
@@ -283,6 +297,7 @@ export const DEFAULT_SETTINGS: Settings = {
   automaticLastLocation: false,
   mapSize: null,
   mapIconSize: 100,
+  keyIconColorBlindness: "none",
   hintPanelWidth: 360,
   hintArrowPosition: 50,
   startingGearShards: [],

@@ -437,6 +437,9 @@ Open **Settings** from the Control Panel.
     shows, in a race too. Turned off, the tracker listens on no port at all.
 - **Appearance**:
   - Page background and panel colors, item icon size and hint arrow position.
+  - Each dungeon's keys have their own color on the hint cards, the map and the Sphere Tracker:
+    red for DRC, green for FW, cyan for TotG, blue for ET and yellow for WT. **Key icon color
+    blindness** switches to colors made for protanopia, deuteranopia, tritanopia or achromatopsia.
   - **Stream mode** makes the Hint Panel see-through and paints a **stream backdrop** color
     behind the hint panel, item grid and dungeon row, ready for a chroma key.
   - **Presets** has built-in color sets.
