@@ -108,7 +108,7 @@ export interface SphereFilters {
 
 export const DEFAULT_SPHERE_FILTERS: SphereFilters = { paths: false, pathsAndRequired: false, showKeys: false };
 
-/** The key icon color sets, by the color blindness each is made for. The colors are in logic/key-tint.ts. */
+/** The key icon color sets, by the color blindness each is made for. See KEY_LIGHT in logic/key-tint.ts. */
 export const KEY_ICON_COLOR_BLINDNESS_LABELS = {
   none: "Off",
   protanopia: "Protanopia (red-blind)",
@@ -174,7 +174,7 @@ export interface Settings {
   automaticLastLocation: boolean;
   mapSize: number | null;
   mapIconSize: number;
-  /** Which set of dungeon key icons to use - see KEY_TINTS in logic/key-tint.ts. */
+  /** Which set of dungeon key icons to use - see KEY_LIGHT in logic/key-tint.ts. */
   keyIconColorBlindness: KeyIconColorBlindness;
   hintPanelWidth: number;
   hintArrowPosition: number;

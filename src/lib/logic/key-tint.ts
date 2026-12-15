@@ -5,97 +5,90 @@ import type { KeyIconColorBlindness } from "$lib/constants";
 export type Rgb = [red: number, green: number, blue: number];
 export type KeyKind = "Small Key" | "Boss Key";
 
-/** Photoshop's "Color" blend: the tint's color, with the art's own light and shadow. */
-interface ColorTint {
+export interface KeyTint {
   color: Rgb;
+  /** How bright the key is next to the plain art: 1 as it is, below that darker. */
+  light: number;
 }
 
-/**
- * The tint multiplied over a grey copy of the art, brightened by `gain` first.
- * Unlike a color blend, this lets one key be darker than another.
- */
-interface MultiplyTint {
-  color: Rgb;
-  gain: Record<KeyKind, number>;
-}
-
-export type KeyTint = ColorTint | MultiplyTint;
-
-const multiply = (color: Rgb, small: number, boss: number): MultiplyTint => ({
-  color,
-  gain: { "Small Key": small, "Boss Key": boss }
-});
+export const KEY_COLORS: Record<string, Rgb> = {
+  "Dragon Roost Cavern": [255, 70, 70],
+  "Forbidden Woods": [70, 235, 80],
+  "Tower of the Gods": [60, 235, 255],
+  "Earth Temple": [70, 115, 255],
+  "Wind Temple": [255, 232, 50]
+};
 
 /**
- * Red for Dragon Roost Cavern, green for Forbidden Woods, cyan for Tower of the
- * Gods, blue for Earth Temple, yellow for Wind Temple.
- *
  * Each kind of color blindness has a set of its own: the same five colors, with
- * the ones that kind confuses told apart by how light or dark they are. That is
- * why those are multiplied - a color blend leaves all five equally bright.
+ * the ones that kind confuses told apart by how light or dark they are. Picked
+ * by simulating each kind and keeping its closest two keys as far apart as they
+ * go, so changing one number can bring it close to another key in that set.
  */
-export const KEY_TINTS: Record<KeyIconColorBlindness, Record<string, KeyTint>> = {
+export const KEY_LIGHT: Record<KeyIconColorBlindness, Record<string, number>> = {
   none: {
-    "Dragon Roost Cavern": { color: [255, 70, 70] },
-    "Forbidden Woods": { color: [70, 235, 80] },
-    "Tower of the Gods": { color: [60, 235, 255] },
-    "Earth Temple": { color: [70, 115, 255] },
-    "Wind Temple": { color: [255, 232, 50] }
+    "Dragon Roost Cavern": 1,
+    "Forbidden Woods": 1,
+    "Tower of the Gods": 1,
+    "Earth Temple": 1,
+    "Wind Temple": 1
   },
   protanopia: {
-    "Dragon Roost Cavern": multiply([170, 26, 50], 1.35, 1.21),
-    "Forbidden Woods": multiply([31, 192, 15], 1.15, 1.04),
-    "Tower of the Gods": multiply([74, 242, 255], 1.5, 1.3),
-    "Earth Temple": multiply([35, 106, 245], 1.4, 1.24),
-    "Wind Temple": multiply([255, 248, 58], 1.5, 1.3)
+    "Dragon Roost Cavern": 0.2,
+    "Forbidden Woods": 0.45,
+    "Tower of the Gods": 1.05,
+    "Earth Temple": 0.75,
+    "Wind Temple": 1.2
   },
   deuteranopia: {
-    "Dragon Roost Cavern": multiply([255, 79, 77], 1.4, 1.24),
-    "Forbidden Woods": multiply([6, 115, 22], 1.1, 1),
-    "Tower of the Gods": multiply([106, 235, 255], 1.5, 1.3),
-    "Earth Temple": multiply([27, 106, 244], 1.3, 1.16),
-    "Wind Temple": multiply([255, 249, 68], 1.5, 1.3)
+    "Dragon Roost Cavern": 0.5,
+    "Forbidden Woods": 0.2,
+    "Tower of the Gods": 1,
+    "Earth Temple": 0.75,
+    "Wind Temple": 1.25
   },
   tritanopia: {
-    "Dragon Roost Cavern": multiply([255, 70, 70], 1.2, 1.09),
-    "Forbidden Woods": multiply([13, 197, 12], 1.15, 1.04),
-    "Tower of the Gods": multiply([63, 255, 255], 1.5, 1.3),
-    "Earth Temple": multiply([31, 44, 159], 1.1, 1),
-    "Wind Temple": multiply([255, 212, 40], 1.5, 1.3)
+    "Dragon Roost Cavern": 0.8,
+    "Forbidden Woods": 0.55,
+    "Tower of the Gods": 1.1,
+    "Earth Temple": 0.2,
+    "Wind Temple": 1.05
   },
   achromatopsia: {
-    "Dragon Roost Cavern": multiply([215, 48, 49], 1.15, 1.04),
-    "Forbidden Woods": multiply([21, 179, 36], 1.3, 1.16),
-    "Tower of the Gods": multiply([80, 222, 251], 1.35, 1.21),
-    "Earth Temple": multiply([21, 33, 133], 1.4, 1.24),
-    "Wind Temple": multiply([255, 251, 121], 1.5, 1.3)
+    "Dragon Roost Cavern": 0.35,
+    "Forbidden Woods": 0.55,
+    "Tower of the Gods": 0.85,
+    "Earth Temple": 0.2,
+    "Wind Temple": 1.3
   }
 };
 
-const luminosity = ([red, green, blue]: Rgb): number => 0.3 * red + 0.59 * green + 0.11 * blue;
-
-/** The tint moved to the pixel's luminosity, and desaturated only as far as it takes to fit in range. */
-export function blendColor(pixel: Rgb, tint: Rgb): Rgb {
-  const light = luminosity(pixel);
-  const tintLight = luminosity(tint);
-  const strength = Math.min(
-    1,
-    light / (tintLight - Math.min(...tint)),
-    (255 - light) / (Math.max(...tint) - tintLight)
-  );
-  return tint.map((channel) => light + (channel - tintLight) * strength) as Rgb;
+export function getKeyTint(dungeon: string, set: KeyIconColorBlindness): KeyTint | null {
+  const color = KEY_COLORS[dungeon];
+  return color ? { color, light: (KEY_LIGHT[set] ?? KEY_LIGHT.none)[dungeon] } : null;
 }
 
-/** The tint multiplied over the pixel's grey, which leans on its brightest channel so the boss key's gold stays light. */
-export function blendMultiply(pixel: Rgb, tint: Rgb, gain: number): Rgb {
-  const grey = Math.min(255, gain * (0.4 * luminosity(pixel) + 0.6 * Math.max(...pixel)));
-  return tint.map((channel) => (grey * channel) / 255) as Rgb;
+const luminosity = ([red, green, blue]: Rgb): number => 0.3 * red + 0.59 * green + 0.11 * blue;
+
+/**
+ * Photoshop's "Color" blend: the tint's color, with the art's own light and
+ * shadow. The tint is moved to the pixel's luminosity, and desaturated only as
+ * far as it takes to fit in range.
+ */
+export function blendColor(pixel: Rgb, { color, light }: KeyTint): Rgb {
+  const level = Math.min(255, luminosity(pixel) * light);
+  const colorLevel = luminosity(color);
+  const strength = Math.min(
+    1,
+    level / (colorLevel - Math.min(...color)),
+    (255 - level) / (Math.max(...color) - colorLevel)
+  );
+  return color.map((channel) => level + (channel - colorLevel) * strength) as Rgb;
 }
 
 /** Tints RGBA pixel data in place, leaving its transparency alone. */
-export function tintKeyPixels(pixels: Uint8ClampedArray, tint: KeyTint, kind: KeyKind): void {
+export function tintKeyPixels(pixels: Uint8ClampedArray, tint: KeyTint): void {
   for (let at = 0; at < pixels.length; at += 4) {
-    const pixel: Rgb = [pixels[at], pixels[at + 1], pixels[at + 2]];
-    pixels.set("gain" in tint ? blendMultiply(pixel, tint.color, tint.gain[kind]) : blendColor(pixel, tint.color), at);
+    pixels.set(blendColor([pixels[at], pixels[at + 1], pixels[at + 2]], tint), at);
   }
 }

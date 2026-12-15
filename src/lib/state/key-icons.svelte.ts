@@ -5,7 +5,7 @@
 // filter their icon (an optional item is greyed out, say), and this way
 // everything that draws an item by its image address needs nothing extra.
 import { IMAGE_ROOTS } from "$lib/constants";
-import { KEY_TINTS, tintKeyPixels, type KeyKind } from "$lib/logic/key-tint";
+import { getKeyTint, tintKeyPixels, type KeyKind } from "$lib/logic/key-tint";
 import { settings } from "$lib/state/settings.svelte";
 
 const plainKeyUrl = (kind: KeyKind): string => `${IMAGE_ROOTS.items}${encodeURIComponent(kind)}.png`;
@@ -41,7 +41,7 @@ if (typeof Image !== "undefined") {
 /** A dungeon's key in its own color, or the plain key until its art has loaded. */
 export function dungeonKeyImage(dungeon: string, kind: KeyKind): string {
   const set = settings.keyIconColorBlindness;
-  const tint = (KEY_TINTS[set] ?? KEY_TINTS.none)[dungeon];
+  const tint = getKeyTint(dungeon, set);
   const art = plainArt[kind];
   if (!art || !tint) return plainKeyUrl(kind);
 
@@ -49,7 +49,7 @@ export function dungeonKeyImage(dungeon: string, kind: KeyKind): string {
   let url = tintedUrls.get(id);
   if (!url) {
     const pixels = new ImageData(new Uint8ClampedArray(art.data), art.width, art.height);
-    tintKeyPixels(pixels.data, tint, kind);
+    tintKeyPixels(pixels.data, tint);
     const context = createContext(art.width, art.height);
     context.putImageData(pixels, 0, 0);
     url = context.canvas.toDataURL();
