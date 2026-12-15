@@ -3,26 +3,17 @@
 import { IMAGE_ROOTS } from "$lib/constants";
 import { DISPLAY_ITEM_ALIASES, DUNGEON_KEY_LOGIC, ITEM_IMAGE_ALIASES, NUMBERED_ITEM_GROUPS } from "$lib/gameData";
 import { trackerAsset } from "$lib/logic/tracker-images";
-import { settings } from "$lib/state/settings.svelte";
+import type { KeyKind } from "$lib/logic/key-tint";
 import type { HintSide } from "$lib/state/hints.svelte";
+import { dungeonKeyImage } from "$lib/state/key-icons.svelte";
 
-/**
- * Each dungeon's keys have art of their own, tinted so they can be told apart:
- * red for Dragon Roost Cavern, green for Forbidden Woods, cyan for Tower of the
- * Gods, blue for Earth Temple, yellow for Wind Temple. The tint is multiplied
- * over a grey copy of the plain key - over the big key's own gold, blue came
- * out black and cyan came out green.
- *
- * Each kind of color blindness has a set of its own under assets/images/keys:
- * the same five colors, with the ones that kind confuses told apart by how
- * light or dark they are.
- */
-const DUNGEON_KEY_IMAGES = new Map(
-  DUNGEON_KEY_LOGIC.flatMap(({ dungeon }): Array<[string, string]> => [
-    [`${dungeon} Small Key`.toLowerCase(), `${dungeon} Small Key`],
-    [`${dungeon} Boss Key`.toLowerCase(), `${dungeon} Boss Key`],
+/** Each dungeon's keys by name. Their icons are tinted per dungeon so they can be told apart. */
+const DUNGEON_KEYS = new Map(
+  DUNGEON_KEY_LOGIC.flatMap(({ dungeon }): Array<[string, { dungeon: string; kind: KeyKind }]> => [
+    [`${dungeon} Small Key`.toLowerCase(), { dungeon, kind: "Small Key" }],
+    [`${dungeon} Boss Key`.toLowerCase(), { dungeon, kind: "Boss Key" }],
     // The logic's name for the same key.
-    [`${dungeon} Big Key`.toLowerCase(), `${dungeon} Boss Key`]
+    [`${dungeon} Big Key`.toLowerCase(), { dungeon, kind: "Boss Key" }]
   ])
 );
 
@@ -33,11 +24,8 @@ const DUNGEON_KEY_IMAGES = new Map(
  * board, a map hint icon.
  */
 function dungeonItemImage(name: string): string | null {
-  const key = DUNGEON_KEY_IMAGES.get(String(name || "").toLowerCase());
-  if (key) {
-    const set = settings.keyIconColorBlindness;
-    return `${set === "none" ? IMAGE_ROOTS.items : `${IMAGE_ROOTS.keys}${set}/`}${encodeURIComponent(key)}.png`;
-  }
+  const key = DUNGEON_KEYS.get(String(name || "").toLowerCase());
+  if (key) return dungeonKeyImage(key.dungeon, key.kind);
   const match = /^.+ (dungeon map|compass)$/i.exec(String(name || ""));
   return match ? trackerAsset(match[1].toLowerCase() === "compass" ? "compass_color" : "map_color") : null;
 }
