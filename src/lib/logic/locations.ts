@@ -277,7 +277,7 @@ export function isFinishable(): boolean {
   return sphereAnalysisCache.finishable;
 }
 
-/** Whether the run is finishable and every boss it may ask for is beaten - see computeGoMode. */
+/** Whether the run is finishable and every boss it may ask for is beaten - see areBossesBeaten in sphere-board-analysis. */
 export function isGoMode(): boolean {
   return sphereAnalysisCache.goMode;
 }

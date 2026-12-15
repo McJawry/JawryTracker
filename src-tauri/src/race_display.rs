@@ -26,8 +26,10 @@ use std::time::Duration;
 use tauri::AppHandle;
 
 const PORT: u16 = 4747;
-/// How long a request for the solo run waits for it to change before answering anyway.
-const SOLO_WAIT: Duration = Duration::from_secs(20);
+/// How long a request for the solo run waits for it to change before answering
+/// anyway. Well under ANSWER_WITHIN_MS in race-stream.ts, by when a source
+/// takes its request for lost.
+const SOLO_WAIT: Duration = Duration::from_secs(5);
 
 /// What a display shows until there's a tracker to load it from.
 const WAITING_PAGE: &str = include_str!("stream_waiting.html");

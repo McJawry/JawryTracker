@@ -44,6 +44,15 @@ import { createRaceDelay } from "./race-delay";
 const RACE_POLL_MS = 3000;
 // Solo: how long to wait before asking again a tracker that didn't answer.
 const SOLO_RETRY_MS = 2000;
+/**
+ * How long a request to the tracker gets. When the part of OBS's browser that
+ * does its networking crashes, the requests under way never end, not even in
+ * an error: without a limit, a source waited for such an answer forever. New
+ * ones work again, so the request is just made anew, with the run left on
+ * screen - a tracker that's closed refuses that one at once.
+ */
+const ANSWER_WITHIN_MS = 10000;
+const isOverdue = (error: unknown) => error instanceof DOMException && error.name === "TimeoutError";
 
 interface DisplayedRace {
   relay: string;
@@ -64,6 +73,7 @@ export interface StreamLook {
 
 interface HostedRace extends DisplayedRace {
   grid?: RaceDisplayLayout["grid"];
+  /** What the combined run knows of each boss, for the grid and for go mode. */
   bosses?: RaceDisplayLayout["bosses"];
   /** Count every runner's Triforce shards, whichever way their tracker shows them. */
   genericShards?: boolean;
@@ -95,24 +105,29 @@ function parseRecord<T>(value: string): Record<string, T> {
 }
 
 let configQueue = Promise.resolve();
+/** The config the page's logic is loaded with - null before it has any. */
+let loadedConfig: string | null = null;
 
 // The runner's own seed config, and the race's for when they've sent none.
 let runnerConfig = "";
 let raceConfig = "";
 
-/** Starting gear lights items on the grid, so the seed's config counts. */
+/**
+ * Starting gear lights items on the grid, so the seed's config counts - and go
+ * mode takes the logic, which a seed without a config has too.
+ */
 function applyConfig() {
   const value = runnerConfig.trim() ? runnerConfig : raceConfig;
   configQueue = configQueue.then(async () => {
-    const previous = settings.randoConfigText;
-    if (value === previous) return;
+    if (value === loadedConfig) return;
     settings.randoConfigText = value;
     try {
       await restoreRandoSync();
+      loadedConfig = value;
     } catch {
       // The logic comes from the tracker, which is closed. Left to fail, the
       // queue would never take another config.
-      settings.randoConfigText = previous;
+      settings.randoConfigText = loadedConfig ?? "";
     }
   });
 }
@@ -156,9 +171,10 @@ function applyStore(store: RaceStore, value: string) {
       // The tracker's own location counts and dungeon marks, as it shows
       // them - a tracker from before it sent them leaves the row to work
       // them out itself.
-      const { areaCounts, dungeons } = display;
+      const { areaCounts, dungeons, goMode } = display;
       streamLook.areaCounts = areaCounts && typeof areaCounts === "object" ? (areaCounts as typeof streamLook.areaCounts) : null;
       streamLook.dungeons = dungeons && typeof dungeons === "object" ? (dungeons as typeof streamLook.dungeons) : null;
+      streamLook.goMode = typeof goMode === "boolean" ? goMode : null;
       break;
     }
   }
@@ -184,7 +200,7 @@ function applyRun(stores: Record<string, string>) {
 
 /** The race the host's tracker has on, or null for none. Fails when there's no tracker to ask. */
 async function readHostedRace(): Promise<HostedRace | null> {
-  const response = await fetch(`${RACE_DISPLAY_ORIGIN}/race.json`, { cache: "no-store" });
+  const response = await fetch(`${RACE_DISPLAY_ORIGIN}/race.json`, { cache: "no-store", signal: AbortSignal.timeout(ANSWER_WITHIN_MS) });
   const race = JSON.parse((await response.text()) || "null");
   return race?.relay && race.room ? race : null;
 }
@@ -259,14 +275,16 @@ export function followSoloDisplay(onLook: (look: StreamLook) => void): () => voi
     while (!stopped) {
       try {
         const response = await fetch(`${RACE_DISPLAY_ORIGIN}/solo.json${version === null ? "" : `?after=${version}`}`, {
-          cache: "no-store"
+          cache: "no-store",
+          signal: AbortSignal.timeout(ANSWER_WITHIN_MS)
         });
         const answer = await response.json();
         if (stopped || tracker.answered()) return;
         version = Number(answer.version);
         show(answer.run ?? null);
-      } catch {
+      } catch (error) {
         if (stopped) return;
+        if (isOverdue(error)) continue;
         tracker.gone();
         version = null;
         show(null);
@@ -343,22 +361,26 @@ export function followRaceDisplay(slot: number, onLook: (look: StreamLook) => vo
     try {
       race = await readHostedRace();
       if (stopped || tracker.answered()) return;
-    } catch {
+    } catch (error) {
+      if (isOverdue(error) && !stopped) return void poll();
       tracker.gone();
     }
     if (stopped) return;
     delaySeconds = Math.max(0, Number(race?.delays?.[slot]) || 0);
+    // Before following, which loads the logic for whatever config there is.
+    const configChanged = (race?.config ?? "") !== raceConfig;
+    raceConfig = race?.config ?? "";
     follow(race);
+    if (configChanged) applyConfig();
     hostGenericShards = Boolean(race?.genericShards);
     showGenericShards();
-    if ((race?.config ?? "") !== raceConfig) {
-      raceConfig = race?.config ?? "";
-      applyConfig();
-    }
     // Asked every few seconds: the row only hears of it when it changes. A
     // host from before it was sent leaves the row to the runner's tracker.
     const dungeons = race?.dungeons && typeof race.dungeons === "object" ? race.dungeons : null;
     if (JSON.stringify(dungeons) !== JSON.stringify(streamLook.raceDungeons)) streamLook.raceDungeons = dungeons;
+    // None at all is a host whose logic hasn't loaded yet, not a race without bosses.
+    const bosses = race?.bosses && Object.keys(race.bosses).length ? race.bosses : null;
+    if (JSON.stringify(bosses) !== JSON.stringify(streamLook.raceBosses)) streamLook.raceBosses = bosses;
     showLook({
       layout: race?.grid?.cells ? { grid: race.grid, bosses: race.bosses ?? {} } : null,
       transparent: Boolean(race?.transparent)

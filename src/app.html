@@ -17,12 +17,13 @@
         // Closing the tracker while the page loads leaves it half loaded:
         // without the display started after a while, it's loaded again, once
         // the tracker is there to load it from. RaceStreamDisplay.svelte says
-        // when it has started.
+        // when it has started. The time limit is for a request that never ends
+        // - see ANSWER_WITHIN_MS in race-stream.ts.
         const checkStarted = () =>
           setTimeout(async () => {
             if ("streamStarted" in document.documentElement.dataset) return;
             try {
-              if ((await fetch(location.href, { cache: "no-store" })).ok) return location.reload();
+              if ((await fetch(location.href, { cache: "no-store", signal: AbortSignal.timeout(10000) })).ok) return location.reload();
             } catch {
               // Still closed.
             }

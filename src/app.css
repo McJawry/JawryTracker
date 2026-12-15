@@ -5151,7 +5151,7 @@ body.popout-window.stream-mode[data-popout="hint-panel"] .popout-section-content
 /* "GO MODE" over the item grid: everything needed to beat Ganondorf is held.
    Pulses so it catches the eye without a color change anywhere else, and is
    transparent to the pointer so the items under it stay clickable. */
-.tracking-item-grid .go-mode-banner {
+.go-mode-banner {
   position: absolute;
   inset: 0;
   z-index: 7;
@@ -5176,7 +5176,7 @@ body.popout-window.stream-mode[data-popout="hint-panel"] .popout-section-content
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .tracking-item-grid .go-mode-banner {
+  .go-mode-banner {
     animation: none;
     opacity: 1;
   }

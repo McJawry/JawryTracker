@@ -18,7 +18,7 @@ import { settings } from "$lib/state/settings.svelte";
 import { data } from "$lib/state/data.svelte";
 import { DISPLAY_SERVE_RETRY_MS } from "$lib/constants";
 import { setSoloDisplayProblem } from "$lib/state/solo-display.svelte";
-import { getTrackedAreaCounts } from "$lib/logic/locations";
+import { getTrackedAreaCounts, isGoMode } from "$lib/logic/locations";
 import { getDungeonLooks } from "$lib/logic/dead-locations";
 import { getSphereTrackingKnowledge } from "$lib/logic/sphere-tracking-knowledge";
 import { getSphereBoardAnalysis } from "$lib/logic/sphere-worker-client.svelte";
@@ -60,6 +60,7 @@ export function initSoloDisplay(): void {
         const analysis = getSphereBoardAnalysis(getSphereTrackingKnowledge());
         analysis.inventoryReachableKeys;
         analysis.calculation;
+        analysis.goMode;
       }
       clearTimeout(sendTimer);
       sendTimer = setTimeout(() => void serve(on ? describeSoloRun() : null), SEND_DELAY_MS);
@@ -81,7 +82,8 @@ function describeSoloRun(): string {
       display: JSON.stringify({
         genericTriforceShards: settings.genericTriforceShards,
         areaCounts: getTrackedAreaCounts(),
-        dungeons: getDungeonLooks()
+        dungeons: getDungeonLooks(),
+        goMode: isGoMode()
       })
     },
     genericShards: settings.raceStreamGenericShards,

@@ -22,7 +22,9 @@ self.addEventListener("fetch", (event) => {
 
 async function loadPage(request) {
   try {
-    const page = await fetch(request);
+    // The time limit is for a request that never ends: the browser's networking
+    // crashed under it. The waiting page then loads the display.
+    const page = await Promise.race([fetch(request), new Promise((_, giveUp) => setTimeout(giveUp, 15000))]);
     if (page.ok) return page;
   } catch {
     // Nothing is listening.

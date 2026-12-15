@@ -862,7 +862,10 @@ function describeDisplay(session: RaceSession, requirements: RunRequirements): s
     delays: Object.fromEntries(Array.from({ length: session.slot }, (_, index) => [index + 1, runnerDelay(index + 1)])),
     // What the combined run knows of each dungeon, for every runner's row of
     // dungeons: one runner's own run often has none of the hints or marks.
-    dungeons: requirements.dungeons
+    dungeons: requirements.dungeons,
+    // And of each boss, for the grid layout, and for which of them a runner
+    // has to have beaten to be in go mode.
+    bosses: requirements.bosses
   };
   return JSON.stringify({ ...room, ...describeStreamLayout(requirements.bosses) });
 }

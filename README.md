@@ -428,6 +428,8 @@ Open **Settings** from the Control Panel.
       areas (Mailbox, Great Sea, Hyrule, Ganon's Tower), as the tracker shows it, location
       counts included.
 
+    **GO MODE** flashes over the items when it does in your tracker, in the grid layout too.
+
     The first one can use the grid layout; the other two keep the tracker's look. Each address
     has the size to set its Browser Source to above it, like `387 × 295` for the item grid. A
     source draws everything at the size it's set to, and at that size the boss portraits are
@@ -568,6 +570,9 @@ shows none of it.
   - The dungeon row's crosses and checks go by what the host's tracker knows from all the runs
     together, as every runner races the same dungeons. A runner's own green checks come from
     the boss heart containers checked in their run.
+  - **GO MODE** flashes over a runner's items once they have everything needed to beat the game
+    and every required boss is beaten in their run. It goes by what the host knows of the
+    bosses too, and works in either layout, also while you or an admin track for them.
 - **Grid layout**: turn on **Grid layout** under **Browser sources** to show each runner's
   items as a grid of square black cells instead, like race restreams use. Set how many columns
   and rows it has, and the tab says whether this seed's items fit.
