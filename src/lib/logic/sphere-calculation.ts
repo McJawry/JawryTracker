@@ -701,13 +701,13 @@ export function getPlacedOwnDungeonKeys(): Array<{ item: string; itemKey: string
     }));
 }
 
-/** How many of a dungeon key the seed holds in total. */
 /** A dungeon's own key, by name - "Earth Temple Small Key", "Boss Key". */
 export function isDungeonKeyName(item: string): boolean {
   return /\b(?:small|big|boss)\s+key$/i.test(String(item || ""));
 }
 
-function dungeonKeyCopyCount(item: string): number {
+/** How many of a dungeon key the seed holds in total. */
+export function dungeonKeyCopyCount(item: string): number {
   const key = normalize(item);
   if (!/small key$/.test(key)) return 1;
   return DUNGEON_KEY_LOGIC.find((entry) => key === normalize(`${entry.dungeon} Small Key`))?.smallKeyCount ?? 1;

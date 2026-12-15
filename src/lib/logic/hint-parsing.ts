@@ -2,17 +2,16 @@
 // isNoteToMomItemHint, parseLine, canonicalizeItemMatch, buildHint,
 // labelForType).
 import { WWRSphereEngine } from "$lib/logic";
-import { ITEM_NAME_ALIASES, REQUIREMENT_ALIASES, type RequirementAlias } from "$lib/gameData";
+import { REQUIREMENT_ALIASES, type RequirementAlias } from "$lib/gameData";
 import { bossImage, itemImage } from "$lib/logic/images";
 import { getAreaFromLocation } from "$lib/logic/data-loading";
 import {
-  findBest,
   findBestArea,
   findBestBoss,
+  findBestItem,
   findBestLocation,
   type MatchResult
 } from "$lib/logic/fuzzy-match";
-import { data } from "$lib/state/data.svelte";
 import { NUMBERED_ITEM_GROUPS } from "$lib/gameData";
 import type { Hint, HintType } from "$lib/state/hints.svelte";
 import { hintNotes, registerHintsParser, updateHintsFromNotes } from "$lib/state/hints.svelte";
@@ -63,9 +62,7 @@ function restoreItemNumber(name: string, rawText: string): string {
 }
 
 function canonicalizeItemMatch(match: MatchResult, rawText = ""): MatchResult {
-  const aliasName = ITEM_NAME_ALIASES[match.name];
-  const numberedAlias = getNumberedItemAlias(match.name);
-  const name = aliasName || numberedAlias || match.name;
+  const name = getNumberedItemAlias(match.name) || match.name;
   return { ...match, name: restoreItemNumber(name, rawText) };
 }
 
@@ -305,7 +302,7 @@ function parseLine(rawLine: string, lineNumber: number): Hint | null {
   const itemLocationParts = line.match(/^(.+?)\s+(?:at|in|on)\s+(.+)$/i);
   if (itemLocationParts) {
     const parsedItem = parseRequirement(itemLocationParts[1]);
-    const item = canonicalizeItemMatch(findBest(parsedItem.itemText, data.itemSearchNames), parsedItem.itemText);
+    const item = canonicalizeItemMatch(findBestItem(parsedItem.itemText), parsedItem.itemText);
     const destinationText = itemLocationParts[2];
     const areas = parseHintAreas(destinationText);
     // Several areas can only mean the hint is naming places, not one check -

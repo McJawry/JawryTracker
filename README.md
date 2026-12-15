@@ -293,7 +293,8 @@ closest item, area, location or boss, so short forms work.
 | `no ganon maze` | Marks an area or a single location as **foolish**, and checks it off without visiting it. Several areas can be named at once, and the line shows in red. **KorL+Starting** mode writes these lines for you (see [Toolbar](#toolbar)). It doesn't show in the Hint Panel, unless the tracker can't tell what it names: then it shows under **Review**. In race mode, a line naming a dungeon leaves its boss unchecked, since a required dungeon's boss still has to be beaten. **Clear dead** checks off the bosses race mode leaves out, and treats the line as foolish (see [Clear dead](#clear-dead)). |
 
 Common abbreviations work for areas, for example **FF**, **DRI**, **DRC**, **FW**, **FH**,
-**GT**, **NFI** and **SFI**, and for bosses, for example **KD**. A line the tracker can't read
+**GT**, **NFI** and **SFI**, and for bosses, for example **KD**. Small and big keys can be written
+**SK** and **BK**, with or without their dungeon: `drc sk at needle rock`. A line the tracker can't read
 confidently shows up under **Review** in the Hint Panel, with the guessed name in orange in stream
 mode; hover it to see what else it could mean. The part it is sure of still counts: `wind to kal`
 could be Windfall Island or the Wind Temple, but it still makes Kalle Demos a required boss.
