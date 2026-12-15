@@ -27,15 +27,19 @@ export interface SphereState {
   requiredBossOverrides: Record<string, boolean>;
   /**
    * Sectors the player has flagged as leading to a required boss, drawn
-   * with the game's own important-location marker. Race mode's required
+   * with the game's own important-location marker. The path hints can place
+   * markers too, so what is marked is asked of getMarkedSectors
+   * (boss-markers.ts) rather than read from here. Race mode's required
    * bosses are read from it (entrance-paths.ts), and so is which dungeons
    * Clear dead may write off (dead-locations.ts).
    */
   highlightedSectors: string[];
+  /** Sectors whose marker came from the hints and was taken off by hand. */
+  unmarkedSectors: string[];
 }
 
 function defaultSphereState(): SphereState {
-  return { placements: [], entranceMappings: {}, entranceConnections: {}, randomStartingItems: [], requiredBossOverrides: {}, highlightedSectors: [] };
+  return { placements: [], entranceMappings: {}, entranceConnections: {}, randomStartingItems: [], requiredBossOverrides: {}, highlightedSectors: [], unmarkedSectors: [] };
 }
 
 export function loadSphereState(): SphereState {
@@ -47,7 +51,8 @@ export function loadSphereState(): SphereState {
       entranceConnections: stored.entranceConnections || {},
       randomStartingItems: Array.isArray(stored.randomStartingItems) ? stored.randomStartingItems : [],
       requiredBossOverrides: stored.requiredBossOverrides || {},
-      highlightedSectors: Array.isArray(stored.highlightedSectors) ? stored.highlightedSectors : []
+      highlightedSectors: Array.isArray(stored.highlightedSectors) ? stored.highlightedSectors : [],
+      unmarkedSectors: Array.isArray(stored.unmarkedSectors) ? stored.unmarkedSectors : []
     };
   } catch {
     return defaultSphereState();
@@ -134,13 +139,5 @@ export function setRequiredBossOverride(bossName: string, required: boolean): vo
 export function clearRequiredBossOverride(bossName: string): void {
   if (!(bossName in sphere.requiredBossOverrides)) return;
   delete sphere.requiredBossOverrides[bossName];
-  saveSphereState();
-}
-
-/** Marks or unmarks a sector as leading to a required boss. */
-export function toggleSectorHighlight(sector: string): void {
-  const index = sphere.highlightedSectors.indexOf(sector);
-  if (index >= 0) sphere.highlightedSectors.splice(index, 1);
-  else sphere.highlightedSectors.push(sector);
   saveSphereState();
 }

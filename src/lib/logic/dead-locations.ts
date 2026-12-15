@@ -25,6 +25,7 @@
 // nowhere, so a check behind it is never ruled out on a guess.
 import { WWRSphereEngine } from "$lib/logic";
 import { BOSS_LOCATIONS, DUNGEON_REQUIRED_BOSSES, REQUIRED_BOSS_OPTION_KEYS, TRACKED_AREAS } from "$lib/gameData";
+import { getMarkedSectors, getPathHintedBosses, getPathHintedDungeons } from "$lib/logic/boss-markers";
 import { getMarkedRequiredBosses } from "$lib/logic/entrance-paths";
 import {
   findEntranceIslands,
@@ -116,38 +117,10 @@ export function decideUnrequiredDungeons(input: {
 function getKnownRequiredBosses(): string[] {
   const bosses = Object.keys(REQUIRED_BOSS_OPTION_KEYS);
   const known = new Set(bosses.filter((boss) => data.requiredBosses.has(normalize(boss))));
-  // Path hints only ever point at the required bosses and Ganondorf. Only the
-  // boss has to be sure: "wind to kal" might mean Windfall Island or the Wind
-  // Temple, and is a path to Kalle Demos either way.
-  hints
-    .filter((hint) => hint.type === "path" && !hint.unsureSides?.includes("right"))
-    .forEach((hint) => {
-      const boss = bosses.find((name) => normalize(name) === normalize(hint.right.name));
-      if (boss) known.add(boss);
-    });
+  // Path hints only ever point at the required bosses and Ganondorf.
+  getPathHintedBosses().forEach((boss) => known.add(boss));
   getMarkedRequiredBosses().bosses.forEach((boss) => known.add(boss));
   return [...known];
-}
-
-/**
- * The dungeons a path hint points into, to whichever boss: "DRC to Gohdan" puts
- * a path item inside Dragon Roost Cavern. A hint names a dungeon's checks by
- * the dungeon, whichever island its front door turned out to be on. One that
- * names several areas means one check filed under all of them, so a dungeon
- * among them still holds it.
- */
-function getPathHintedDungeons(): string[] {
-  const dungeons = Object.keys(DUNGEON_REQUIRED_BOSSES);
-  const hinted = new Set<string>();
-  hints
-    .filter((hint) => hint.type === "path" && !hint.needsReview)
-    .forEach((hint) => {
-      (hint.areas ?? [hint.left.name]).forEach((area) => {
-        const dungeon = dungeons.find((name) => normalize(name) === normalize(area));
-        if (dungeon) hinted.add(dungeon);
-      });
-    });
-  return [...hinted];
 }
 
 function getDungeonFacts(): DungeonFacts[] {
@@ -184,7 +157,7 @@ function getUnrequiredDungeonRule(): DungeonRule | null {
     dungeons: getDungeonFacts(),
     requiredBosses: getKnownRequiredBosses(),
     hintedDungeons: getPathHintedDungeons(),
-    markedIslands: sphere.highlightedSectors,
+    markedIslands: getMarkedSectors(),
     needed
   });
   if (unrequired.length) return { unrequired, note: `Unrequired dungeons (${unrequired.join(", ")})` };
@@ -293,7 +266,7 @@ function decideRequirements(): {
       dungeons: facts,
       requiredBosses: [...required],
       hintedDungeons: getPathHintedDungeons(),
-      markedIslands: sphere.highlightedSectors,
+      markedIslands: getMarkedSectors(),
       needed
     });
     facts

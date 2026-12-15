@@ -15,6 +15,7 @@
 import { WWRSphereEngine } from "$lib/logic";
 import type { SphereWorld } from "$lib/logic";
 import { BOSS_LOCATIONS, DUNGEON_REQUIRED_BOSSES, REQUIRED_BOSS_OPTION_KEYS } from "$lib/gameData";
+import { getMarkedSectors, sectorKey, vanillaBossSectors } from "$lib/logic/boss-markers";
 import { isLocationMarked } from "$lib/logic/locations";
 import {
   getEntranceDestinationForEdge,
@@ -444,11 +445,6 @@ export function getBossBehindSector(sector: string): string {
   return vanillaBossOnSector(sector);
 }
 
-/** Sector names differ by a trailing "Sector" in places - the logic's own do. */
-function sectorKey(name: string): string {
-  return normalize(name).replace(/\s+sector$/, "");
-}
-
 let markerIslandCache: { world: unknown; entrances: TrackerEntrance[]; islands: Set<string> } | null = null;
 
 /**
@@ -524,23 +520,6 @@ function getBossMarkerIslands(): Set<string> | null {
 
   markerIslandCache = { world, entrances, islands };
   return islands;
-}
-
-/**
- * Where each boss lives when nothing has been shuffled: the dungeons at their
- * own islands, and Helmaroc King in the fortress, which has no dungeon
- * entrance of its own to shuffle.
- */
-function vanillaBossSectors(): Map<string, string> {
-  const bossFor = (dungeon: string) =>
-    Object.entries(DUNGEON_REQUIRED_BOSSES).find(([name]) => normalize(name) === normalize(dungeon))?.[1] ?? "";
-  const sectors = new Map<string, string>();
-  Object.entries(WWRSphereEngine.VANILLA_DUNGEON_SECTORS).forEach(([dungeon, sector]) => {
-    const boss = bossFor(dungeon);
-    if (boss) sectors.set(sectorKey(sector), boss);
-  });
-  sectors.set(sectorKey("Forsaken Fortress"), "Helmaroc King");
-  return sectors;
 }
 
 /**
@@ -658,14 +637,15 @@ export function getMarkedRequiredBosses(): { bosses: string[]; unresolved: numbe
   // changes. The marks themselves are not in that signature, so they are
   // compared here.
   const context = pathCache();
-  const marks = sphere.highlightedSectors.join("|");
+  const sectors = getMarkedSectors();
+  const marks = sectors.join("|");
   if (markedBossCache && markedBossCache.context === context && markedBossCache.marks === marks) {
     return markedBossCache.value;
   }
 
   const bosses = new Set<string>();
   let unresolved = 0;
-  sphere.highlightedSectors.forEach((sector) => {
+  sectors.forEach((sector) => {
     const boss = bossNameForArena(getBossBehindSector(sector));
     if (boss) bosses.add(boss);
     else unresolved += 1;
@@ -685,8 +665,9 @@ let markedBossCache: { context: PathCache; marks: string; value: { bosses: strin
  * Race Mode picks a few dungeons and only their bosses have to fall, but a
  * config generated for a race does not say which (that is the thing being
  * raced for), so the tracker loads with all six required and would hold out
- * for bosses this seed never asks about. The sector marks are where the
- * player records what the hints told them, so they are the answer - but only
+ * for bosses this seed never asks about. The sector marks hold what the hints
+ * said - put there by the player, or by the hints themselves where bosses stay
+ * home (boss-markers.ts) - so they are the answer - but only
  * once they are a complete answer. A mark whose boss has not been found yet,
  * or fewer marks than the seed requires dungeons, means some required boss is
  * still unnamed and any of the six could be it; narrowing on a partial answer
@@ -702,7 +683,7 @@ export function getRequiredBossOptions(): Record<string, boolean> {
   // Asked before the marks are walked: fewer marks than the seed requires
   // dungeons already means some required boss is unnamed, whoever they are.
   const required = Number(data.sphereOptions.num_required_dungeons) || 0;
-  if (!required || sphere.highlightedSectors.length < required) return {};
+  if (!required || getMarkedSectors().length < required) return {};
 
   const { bosses, unresolved } = getMarkedRequiredBosses();
   if (unresolved || bosses.length < required) return {};
@@ -750,7 +731,7 @@ export function getRequiredBossDoors(): Array<{ parent: string; connected: strin
     return { parent: parent ?? "", connected: connected ?? "" };
   };
 
-  return sphere.highlightedSectors.flatMap((sector) => {
+  return getMarkedSectors().flatMap((sector) => {
     const arena = getBossBehindSector(sector);
     if (arena) return (walkBehindSector(sector).get(normalize(arena)) ?? []).map(toDoor);
     const doors = getSectorDoors(sector);

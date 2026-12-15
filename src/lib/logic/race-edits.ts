@@ -154,7 +154,7 @@ const DUNGEON_ITEMS: StoreFields = {
 
 /**
  * The Sphere Tracker's store: each location's placement, each entrance, each
- * marked sector, and the seed's random starting items as one list. A
+ * marked sector and hint marker taken off, and the seed's random starting items as one list. A
  * placement is its item and location - its id is only a handle.
  */
 const SPHERE: StoreFields = {
@@ -168,6 +168,7 @@ const SPHERE: StoreFields = {
     Object.entries(state.entranceMappings).forEach(([dungeon, sector]) => sector && fields.set(`entrance|${dungeon}`, sector));
     Object.entries(state.entranceConnections).forEach(([entrance, target]) => target && fields.set(`connection|${entrance}`, target));
     state.highlightedSectors.forEach((sector) => fields.set(`sector|${locationKey(sector)}`, sector));
+    state.unmarkedSectors.forEach((sector) => fields.set(`unmarked|${locationKey(sector)}`, sector));
     if (state.randomStartingItems.length) fields.set("startingItems", JSON.stringify([...state.randomStartingItems].sort()));
     Object.entries(state.requiredBossOverrides).forEach(([boss, required]) => fields.set(`boss|${boss}`, String(Boolean(required))));
     return fields;
@@ -201,6 +202,10 @@ const SPHERE: StoreFields = {
         case "sector":
           state.highlightedSectors = state.highlightedSectors.filter((sector) => locationKey(sector) !== name);
           if (value !== null) state.highlightedSectors.push(value);
+          break;
+        case "unmarked":
+          state.unmarkedSectors = state.unmarkedSectors.filter((sector) => locationKey(sector) !== name);
+          if (value !== null) state.unmarkedSectors.push(value);
           break;
         case "startingItems":
           state.randomStartingItems = value === null ? [] : (parseJson(value) as string[]);

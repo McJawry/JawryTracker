@@ -104,9 +104,13 @@ vi.mock("$lib/state/sphere.svelte", () => ({
     get highlightedSectors() {
       return marks;
     },
+    unmarkedSectors: [],
     entranceMappings: {}
   }
 }));
+
+// Only marks made by hand here; boss-markers.test.ts has the hints' own.
+vi.mock("$lib/state/hints.svelte", () => ({ hints: [], hintsRevision: { value: 0 } }));
 
 /** What each sector's entrance list shows, and which sectors are marked. */
 let sectorDoors: Record<string, string[]> = {};
