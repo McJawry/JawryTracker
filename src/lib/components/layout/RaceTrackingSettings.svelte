@@ -286,6 +286,7 @@
           text={[
             "Send each runner's tracker operator their runner code.",
             "Add each runner's address to OBS as a Browser Source. It shows that runner's items, and keeps working from one race to the next.",
+            "A source waits for your tracker to host and comes back by itself after a restart. Add it while you're hosting. If one stays empty, press its Refresh button in OBS while you're hosting.",
             "Set each Browser Source in OBS to the size above its address: it draws everything at the size it's set to, and at that size the boss portraits are drawn at their own resolution. Any size of the same shape fills it.",
             "A name tells runners apart here, on the buttons above the map and for your admins."
           ]}

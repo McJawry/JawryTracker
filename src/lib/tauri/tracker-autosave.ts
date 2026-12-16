@@ -9,6 +9,7 @@
 //
 // Layout/appearance are deliberately NOT in here - those are preferences,
 // handled by layout.json and the preset files.
+import { invoke } from "@tauri-apps/api/core";
 import { readTextFile, writeTextFile, exists } from "@tauri-apps/plugin-fs";
 import { join } from "@tauri-apps/api/path";
 import { getAppDataRoot, openPresetsDir, type PresetLocation } from "./data-paths";
@@ -118,7 +119,12 @@ export async function saveTrackerAutosave(): Promise<void> {
       }
     }
     if (!isEmptyRun(save)) localStorage.removeItem(NEW_RUN_KEY);
-    await writeTextFile(await autosavePath(), JSON.stringify(save, null, 2));
+    const contents = JSON.stringify(save, null, 2);
+    // First, as the file can't be written while its drive is gone - which is
+    // when this copy is needed: see restoreRecoveredRun. The file is written
+    // whether or not this works.
+    await invoke("remember_run", { run: contents }).catch((error) => console.error("Could not keep a copy of the run", error));
+    await writeTextFile(await autosavePath(), contents);
     localStorage.setItem(AUTOSAVE_STAMP_KEY, String(Date.now()));
   } catch (error) {
     console.error("Could not write the tracker autosave", error);
@@ -210,6 +216,29 @@ export async function restoreAutosaveIfProfileEmpty(): Promise<boolean> {
 
   const save = await readTrackerAutosave();
   return applyAutosave(save);
+}
+
+/**
+ * Start-up after the tracker restarted itself because the browser engine
+ * crashed (src-tauri/src/engine_watch.rs): puts the run back as it was then,
+ * as both localStorage and autosave.json can be behind it. Does nothing on any
+ * other start. Called before the tracker loads - see hooks.client.ts.
+ */
+export async function restoreRecoveredRun(): Promise<void> {
+  if (!isTauriRuntime()) return;
+  try {
+    const recovered = await invoke<string | null>("take_recovered_run");
+    if (!recovered) return;
+    const save = JSON.parse(recovered) as TrackerAutosave;
+    // applyAutosave leaves alone what a save has nothing of. Here having
+    // nothing was the run: Start New Tracker removes these.
+    localStorage.removeItem(SPHERE_STORAGE_KEY);
+    localStorage.removeItem(DUNGEON_ITEMS_KEY);
+    if (isEmptyRun(save)) localStorage.setItem(NEW_RUN_KEY, "1");
+    applyAutosave(save);
+  } catch (error) {
+    console.error("Could not restore the run from before the crash", error);
+  }
 }
 
 /** Explicit "load whatever is in autosave.json", replacing the current run. */

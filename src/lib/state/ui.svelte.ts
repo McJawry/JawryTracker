@@ -85,9 +85,9 @@ export const ui: {
   requirementTooltip: { location: string; x: number; y: number; kind: "location" | "entrance" } | null;
   /**
    * "KorL+Starting" - while on, clicking an item in the Item Tracker records
-   * it as one of the seed's random starting items instead of acquiring it.
-   * Replaces the old modal dialog; armed automatically after Start New
-   * Tracker, since that is when a run's starting items get entered.
+   * it as one of the seed's random starting items instead of acquiring it,
+   * and the map marks areas and locations foolish. Start New Tracker arms it
+   * for a seed with either to enter (startsInMarkMode in foolish-marks.ts).
    */
   markStartingMode: boolean;
   /**

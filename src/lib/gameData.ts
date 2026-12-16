@@ -280,7 +280,9 @@ export const ITEM_NAME_ALIASES: Record<string, string> = {
   "Cheese 8": "Triforce Shard 8",
   Bombs: "Bomb",
   Grapple: "Grappling Hook",
-  Hook: "Hookshot"
+  Hook: "Hookshot",
+  SK: "Small Key",
+  BK: "Boss Key"
 };
 
 export const DISPLAY_ITEM_ALIASES: Record<string, string> = {

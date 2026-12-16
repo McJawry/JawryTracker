@@ -6,9 +6,8 @@
 // for display/bulk-editing, since nothing else keys off placement.id across
 // a reparse - the sphere board re-derives everything from the calculation
 // each time anyway).
-import { findBest } from "$lib/logic/fuzzy-match";
+import { findBest, findBestItem } from "$lib/logic/fuzzy-match";
 import { getAvailableLocations } from "$lib/logic/locations";
-import { data } from "$lib/state/data.svelte";
 import { sphere, saveSphereState, type SpherePlacement } from "$lib/state/sphere.svelte";
 
 export function serializeSpherePlacements(): string {
@@ -24,7 +23,7 @@ export function parseSphereNotesText(text: string): void {
     if (!line) return;
     const match = line.match(/^(.+?)\s+at\s+(.+)$/i);
     if (!match) return;
-    const item = findBest(match[1], data.itemSearchNames).name;
+    const item = findBestItem(match[1]).name;
     const location = findBest(match[2], getAvailableLocations()).name;
     placementIdCounter += 1;
     placements.push({ id: `sphere-note-${index}-${placementIdCounter}`, item, location, lineNumber: index + 1 });

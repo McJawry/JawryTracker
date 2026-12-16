@@ -22,6 +22,15 @@ export function marksStartingItems(): boolean {
 }
 
 /**
+ * Whether a new run starts in mark mode: only when the seed has something to
+ * mark right away - random starting items, or the hints the King of Red Lions
+ * gives at the start - or with no config synced, when there is no telling.
+ */
+export function startsInMarkMode(): boolean {
+  return marksStartingItems() || data.sphereOptions.korl_hints === true;
+}
+
+/**
  * The name a "no" line gives a map cell. A sector goes by its island's own
  * name - the Forsaken Fortress sector as "Forsaken Fortress Sector", which a
  * line reads as the water rather than the fortress the dungeon cell is for.

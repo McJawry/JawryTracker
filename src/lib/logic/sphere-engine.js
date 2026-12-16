@@ -1235,7 +1235,15 @@
     return reachable;
   }
 
-  function calculateCore({ locations, rules, macros, world, placements, startingGear, heldDungeonKeys, options, entranceMappings, entranceConnections, chartMappings, includeDependencies = true, referencedItemKeys, startingIsland, additionalStartAreas, additionalEvents, reachabilityCache }) {
+  /**
+   * keepSpheres: spheres already settled by another run, by location. Those
+   * locations stay in them however early they can be reached here, so only the
+   * rest are being placed - and only the rest have their dependencies worked out.
+   */
+  function calculateCore({ locations, rules, macros, world, placements, startingGear, heldDungeonKeys, options, entranceMappings, entranceConnections, chartMappings, includeDependencies = true, referencedItemKeys, startingIsland, additionalStartAreas, additionalEvents, reachabilityCache, keepSpheres = {} }) {
+    const isHeldBack = (locationKey, sphere) => keepSpheres[locationKey] > sphere;
+    const lastKeptSphere = Math.max(-1, ...Object.values(keepSpheres));
+    const keptSphereNumbers = new Set(Object.values(keepSpheres));
     const inventory = {};
     (startingGear || []).forEach((item) => addInventoryItem(inventory, item, ""));
     // Own-dungeon keys held with nothing saying where they were found. Counted
@@ -1318,13 +1326,13 @@
       previousReachability = reachabilityOut;
       const eventsTaken = takeReachedSphereEvents(reachabilityOut);
       DELAYED_BOSS_MAIL_PREREQUISITES.forEach((bossLocationKey) => {
-        if (!bossAvailabilitySpheres.has(bossLocationKey) && reachable.has(bossLocationKey)) {
+        if (!bossAvailabilitySpheres.has(bossLocationKey) && reachable.has(bossLocationKey) && !isHeldBack(bossLocationKey, sphere)) {
           bossAvailabilitySpheres.set(bossLocationKey, sphere);
         }
       });
       const newlyAccessible = (locations || []).filter((location) => {
         const key = normalize(location);
-        if (locationSpheres[key] !== undefined || !reachable.has(key)) return false;
+        if (locationSpheres[key] !== undefined || !reachable.has(key) || isHeldBack(key, sphere)) return false;
         const bossLocationKey = DELAYED_BOSS_MAIL_PREREQUISITES.get(key);
         if (!bossLocationKey) return true;
         const bossSphere = bossAvailabilitySpheres.get(bossLocationKey);
@@ -1339,6 +1347,8 @@
 
       if (!newlyAccessible.length) {
         if (hasPendingBossMail || eventsTaken) continue;
+        // A sphere the settled run has nothing in either, with more to come.
+        if (sphere < lastKeptSphere && !keptSphereNumbers.has(sphere)) continue;
         // Had by the end of the previous sphere, so this one runs again with it.
         if (grantStalledKeys()) {
           sphere -= 1;
@@ -1357,6 +1367,7 @@
         addInventoryItem(inventory, placement.item, placement.location);
       });
       const keysGranted = grantGuaranteedKeys(reachable);
+      if (sphere < lastKeptSphere) continue;
       if (!foundPlacements.length && !keysGranted && !eventsTaken && !hasPendingBossMail && !grantStalledKeys()) break;
     }
 
@@ -1371,7 +1382,7 @@
 
     const locationsBySphere = new Map();
     Object.entries(locationSpheres).forEach(([locationKey, sphere]) => {
-      if (sphere === 0) return;
+      if (sphere === 0 || keepSpheres[locationKey] !== undefined) return;
       if (!locationsBySphere.has(sphere)) locationsBySphere.set(sphere, []);
       locationsBySphere.get(sphere).push(locationKey);
     });
@@ -1591,27 +1602,36 @@
     });
 
     const result = calculateCore({ ...input, placements: activePlacements, referencedItemKeys, reachabilityCache });
+    // A location only a dropped item could open still has an answer to "when
+    // could I get here". Dropping the early Picto Box is what the spoiler log
+    // does, and Pompie & Vera keeps the sphere that follows from it; but
+    // Minenco's picture wants two boxes, and reading "unknown" for a check you
+    // can walk to is no use. The playthrough's own ordering is untouched: these
+    // are filled in, never moved.
+    //
+    // They are placed by running the settled order again with every dropped item
+    // picked up in the sphere its card shows. The run before pruning numbered
+    // them without the shift that dropping an early copy causes, so a letter
+    // waiting on a sphere 7 Delivery Bag sat in sphere 7 beside it.
+    const isUnsettled = (location) => !Number.isInteger(result.locationSpheres[normalize(location)]);
+    if (prunedPlacementIds.size && initial.sphereLocations.some((locations) => (locations || []).some(isUnsettled))) {
+      const sideBranches = calculateCore({ ...input, referencedItemKeys, reachabilityCache, keepSpheres: { ...result.locationSpheres } });
+      sideBranches.sphereLocations.forEach((locations, sphereNumber) => {
+        (locations || []).filter(isUnsettled).forEach((location) => {
+          const locationKey = normalize(location);
+          result.locationSpheres[locationKey] = sphereNumber;
+          if (sideBranches.dependencies[locationKey]) result.dependencies[locationKey] = sideBranches.dependencies[locationKey];
+          if (!result.sphereLocations[sphereNumber]) result.sphereLocations[sphereNumber] = [];
+          result.sphereLocations[sphereNumber].push(location);
+        });
+      });
+    }
+    // After the side branches, as a dropped item can sit on one.
     prunedPlacementIds.forEach((placementId) => {
       const placement = placements.find((candidate) => candidate.id === placementId);
       if (!placement) return;
       const displaySphere = result.locationSpheres[normalize(placement.location)];
       if (Number.isInteger(displaySphere)) result.placementSpheres[placementId] = displaySphere;
-    });
-    // A location only the dropped copy could open still has an answer to "when
-    // could I get here" - the one the run before pruning gave. Dropping the
-    // early Picto Box is what the spoiler log does, and Pompie & Vera keeps the
-    // sphere that follows from it; but Minenco's picture wants two boxes, and
-    // reading "unknown" for a check you can walk to is worse than reading the
-    // sphere you could first have walked there in. The playthrough's own
-    // ordering is untouched: these are filled in, never moved.
-    initial.sphereLocations.forEach((locations, sphereNumber) => {
-      (locations || []).forEach((location) => {
-        const locationKey = normalize(location);
-        if (Number.isInteger(result.locationSpheres[locationKey])) return;
-        result.locationSpheres[locationKey] = sphereNumber;
-        if (!result.sphereLocations[sphereNumber]) result.sphereLocations[sphereNumber] = [];
-        result.sphereLocations[sphereNumber].push(location);
-      });
     });
 
     result.prunedPlacementIds = [...prunedPlacementIds];

@@ -1,31 +1,33 @@
 // Ported from dev/app/app.js (itemImage, bossImage, miscImage, getShardNumber,
 // getNumberedItemBaseName, getItemNumberBadge).
 import { IMAGE_ROOTS } from "$lib/constants";
-import { DISPLAY_ITEM_ALIASES, ITEM_IMAGE_ALIASES, NUMBERED_ITEM_GROUPS } from "$lib/gameData";
+import { DISPLAY_ITEM_ALIASES, DUNGEON_KEY_LOGIC, ITEM_IMAGE_ALIASES, NUMBERED_ITEM_GROUPS } from "$lib/gameData";
 import { trackerAsset } from "$lib/logic/tracker-images";
+import type { KeyKind } from "$lib/logic/key-tint";
+import type { HintSide } from "$lib/state/hints.svelte";
+import { dungeonKeyImage } from "$lib/state/key-icons.svelte";
 
-const DUNGEON_ITEM_STEMS: Record<string, string> = {
-  "small key": "small_key_color",
-  "big key": "big_key_color",
-  "boss key": "big_key_color",
-  "dungeon map": "map_color",
-  compass: "compass_color"
-};
+/** Each dungeon's keys by name. Their icons are tinted per dungeon so they can be told apart. */
+const DUNGEON_KEYS = new Map(
+  DUNGEON_KEY_LOGIC.flatMap(({ dungeon }): Array<[string, { dungeon: string; kind: KeyKind }]> => [
+    [`${dungeon} Small Key`.toLowerCase(), { dungeon, kind: "Small Key" }],
+    [`${dungeon} Boss Key`.toLowerCase(), { dungeon, kind: "Boss Key" }],
+    // The logic's name for the same key.
+    [`${dungeon} Big Key`.toLowerCase(), { dungeon, kind: "Boss Key" }]
+  ])
+);
 
 /**
- * Dungeon-qualified names ("Earth Temple Compass", "Dragon Roost Cavern Small
- * Key") have no file of their own under assets/images/items - these are
- * tracked per dungeon, so the icon comes from the tracker asset set instead.
- * Without this they resolved to a 404 wherever one was shown by name: a
- * placed key on the sphere board, a hint card, a map hint icon.
- *
- * small_key_color, not small_key_N_color: the numbered variants exist for the
- * dungeon row's running count, and a numeral on a single placed key reads as
- * part of the item's identity rather than as a tally.
+ * Maps and compasses have no file per dungeon under assets/images/items, so
+ * their icon comes from the tracker asset set instead. Without this they
+ * resolved to a 404 wherever one was shown by name: a hint card, the sphere
+ * board, a map hint icon.
  */
 function dungeonItemImage(name: string): string | null {
-  const match = /^(.+) (small key|big key|boss key|dungeon map|compass)$/i.exec(String(name || ""));
-  return match ? trackerAsset(DUNGEON_ITEM_STEMS[match[2].toLowerCase()]) : null;
+  const key = DUNGEON_KEYS.get(String(name || "").toLowerCase());
+  if (key) return dungeonKeyImage(key.dungeon, key.kind);
+  const match = /^.+ (dungeon map|compass)$/i.exec(String(name || ""));
+  return match ? trackerAsset(match[1].toLowerCase() === "compass" ? "compass_color" : "map_color") : null;
 }
 
 export function getShardNumber(name: string): string | null {
@@ -47,6 +49,14 @@ export function itemImage(name: string): string {
   if (dungeonItem) return dungeonItem;
   const imageName = ITEM_IMAGE_ALIASES[name] || DISPLAY_ITEM_ALIASES[name] || getNumberedItemBaseName(name) || name;
   return `${IMAGE_ROOTS.items}${encodeURIComponent(imageName)}.png`;
+}
+
+/**
+ * The icon for one side of a hint. An item's is looked up as it's drawn rather
+ * than kept on the hint, so a key follows the key icon setting right away.
+ */
+export function hintSideImage(side: HintSide): string | null | undefined {
+  return side.kind === "item" ? itemImage(side.name) : side.image;
 }
 
 export function bossImage(name: string): string {

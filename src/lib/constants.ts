@@ -42,6 +42,9 @@ export const DEFAULT_RACE_RELAY = "https://jawrytracker-relay.jawrytracker-relay
 // Where the host's tracker serves the stream display - fixed, so OBS scenes
 // keep working from one race to the next. Matches src-tauri/src/race_display.rs.
 export const RACE_DISPLAY_ORIGIN = "http://127.0.0.1:4747";
+// How long to wait before trying to serve it again, when something else has
+// the port - another copy of the tracker, say, that's about to be closed.
+export const DISPLAY_SERVE_RETRY_MS = 5000;
 // The solo browser sources: this tracker's own items, for OBS (Settings →
 // General) - the item grid and the dungeons' row together, or either alone.
 export const SOLO_DISPLAY_ADDRESS = `${RACE_DISPLAY_ORIGIN}/?stream=solo`;
@@ -108,6 +111,17 @@ export interface SphereFilters {
 
 export const DEFAULT_SPHERE_FILTERS: SphereFilters = { paths: false, pathsAndRequired: false, showKeys: false };
 
+/** The key icon color sets, by the color blindness each is made for. See KEY_LIGHT in logic/key-tint.ts. */
+export const KEY_ICON_COLOR_BLINDNESS_LABELS = {
+  none: "Off",
+  protanopia: "Protanopia (red-blind)",
+  deuteranopia: "Deuteranopia (green-blind)",
+  tritanopia: "Tritanopia (blue-blind)",
+  achromatopsia: "Achromatopsia (no color)"
+};
+
+export type KeyIconColorBlindness = keyof typeof KEY_ICON_COLOR_BLINDNESS_LABELS;
+
 export interface Settings {
   pageBackground: string;
   /** The panel surface color - the light area inside each docked panel. */
@@ -163,6 +177,8 @@ export interface Settings {
   automaticLastLocation: boolean;
   mapSize: number | null;
   mapIconSize: number;
+  /** Which set of dungeon key icons to use - see KEY_LIGHT in logic/key-tint.ts. */
+  keyIconColorBlindness: KeyIconColorBlindness;
   hintPanelWidth: number;
   hintArrowPosition: number;
   startingGearShards: number[];
@@ -283,6 +299,7 @@ export const DEFAULT_SETTINGS: Settings = {
   automaticLastLocation: false,
   mapSize: null,
   mapIconSize: 100,
+  keyIconColorBlindness: "none",
   hintPanelWidth: 360,
   hintArrowPosition: 50,
   startingGearShards: [],

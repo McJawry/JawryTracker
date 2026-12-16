@@ -16,12 +16,14 @@
   // off the heart containers of the dungeons it rules out, so for any other
   // boss a checked one may mean nothing was beaten - and the host's tracker
   // can take a few seconds to rule out what the runner's already has.
+  //
+  // GO MODE flashes over the grid as it does over the tracker's.
   import { BOSS_LOCATIONS } from "$lib/gameData";
   import { ITEM_STAGE_TABLES } from "$lib/state/item-tracker.svelte";
   import { getEffectiveItemStage } from "$lib/logic/starting-gear-items";
   import { getHeldTriforceShardCount, getShownTriforceShards } from "$lib/logic/shard-tracking";
   import { settings } from "$lib/state/settings.svelte";
-  import { isLocationMarked } from "$lib/logic/locations";
+  import { isGoMode, isLocationMarked } from "$lib/logic/locations";
   import { itemImage } from "$lib/logic/images";
   import { trackerAsset, trackerBossImage } from "$lib/logic/tracker-images";
   import { getRaceGridSize, RACE_GRID_LINE, RACE_GRID_WIDTH } from "$lib/logic/race-stream-grid";
@@ -56,6 +58,10 @@
   class="race-grid"
   style="--cell: {size.cell}px; --line: {RACE_GRID_LINE}px; grid-template-columns: repeat({layout.grid.columns}, var(--cell)); grid-template-rows: repeat({layout.grid.rows}, var(--cell))"
 >
+  {#if isGoMode()}
+    <!-- As wide across the grid as on the tracker's, unless it's too low for that. -->
+    <div class="go-mode-banner" style="font-size: {Math.min(92, size.height * 0.6)}px">GO MODE</div>
+  {/if}
   {#each layout.grid.cells as cell, index (index)}
     <div class="race-grid-cell">
       {#if cell.kind === "item"}
@@ -126,6 +132,7 @@
 
   /* Black cells on a frame of thin light lines. */
   .race-grid {
+    position: relative;
     display: grid;
     gap: var(--line);
     padding: var(--line);

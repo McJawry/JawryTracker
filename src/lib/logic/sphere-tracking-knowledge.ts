@@ -20,7 +20,7 @@ import { data } from "$lib/state/data.svelte";
 import { getShardNumber } from "$lib/logic/images";
 import { getShardTrackingState } from "$lib/logic/shard-tracking";
 import { getAvailableLocations, getSphereHintAreaLocations } from "$lib/logic/locations";
-import { getSphereInventoryItemKey, getUnknownSourceItems } from "$lib/logic/sphere-calculation";
+import { dungeonKeyCopyCount, getSphereInventoryItemKey, getUnknownSourceItems, isDungeonKeyName } from "$lib/logic/sphere-calculation";
 import { getUnplacedAcquiredItems } from "$lib/logic/unplaced-items";
 import { memoizeOnStateEpoch } from "$lib/logic/state-epoch";
 
@@ -36,9 +36,19 @@ function isGenericTriforceShard(item: string): boolean {
 function getSphereItemCopyLimit(item: string): number {
   if (isGenericTriforceShard(item)) return 8;
   if (getShardNumber(item)) return 1;
+  if (isDungeonKeyName(item)) return dungeonKeyCopyCount(item);
   const key = getSphereInventoryItemKey(item);
   const match = Object.entries(MAX_LOGIC_ITEM_COPIES).find(([name]) => getSphereInventoryItemKey(name) === key);
   return match?.[1] ?? 1;
+}
+
+/**
+ * Whether a recorded item is the one a hint names. A key hinted without its
+ * dungeon - "small key at Cliff Plateau" - is any dungeon's.
+ */
+function isHintedItem(placementKey: string, hintItemKey: string): boolean {
+  if (placementKey === hintItemKey) return true;
+  return (hintItemKey === "small key" || hintItemKey === "big key") && placementKey.endsWith(` ${hintItemKey}`);
 }
 
 /**
@@ -103,7 +113,7 @@ function computeSphereTrackingKnowledge(): SphereTrackingKnowledge {
         const hintedLocationKeys = new Set(getSphereHintAreaLocations(hint.right.name).map(normalize));
         const foundIndex = unmatchedObtained.findIndex(
           (placement) =>
-            getSphereInventoryItemKey(placement.item, placement.location) === hintItemKey &&
+            isHintedItem(getSphereInventoryItemKey(placement.item, placement.location), hintItemKey) &&
             hintedLocationKeys.has(normalize(placement.location))
         );
         if (foundIndex >= 0) {

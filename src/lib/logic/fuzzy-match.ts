@@ -4,7 +4,7 @@
 import { WWRSphereEngine } from "$lib/logic";
 import { data } from "$lib/state/data.svelte";
 import { getAvailableLocations } from "$lib/logic/locations";
-import { MANUAL_BOSS_ABBREVIATIONS } from "$lib/gameData";
+import { DUNGEON_KEY_LOGIC, ITEM_NAME_ALIASES, MANUAL_BOSS_ABBREVIATIONS } from "$lib/gameData";
 
 const normalize = WWRSphereEngine.normalize;
 
@@ -79,6 +79,54 @@ export function findBest(query: string, candidates: string[]): MatchResult {
     confidence: best.score >= 120 ? "exact" : "fuzzy",
     note: best.score >= 120 ? "Exact match" : "Best fuzzy match"
   };
+}
+
+const KEY_DUNGEONS = DUNGEON_KEY_LOGIC.map((entry) => entry.dungeon);
+
+// Named the way the dungeon rows name them, so a hint, a note line and a
+// placement made by clicking all give the same item.
+const DUNGEON_ITEM_NAMES: Array<[RegExp, string]> = [
+  [/\s*\b(?:small keys?|sk)$/i, "Small Key"],
+  [/\s*\b(?:(?:boss|big) keys?|bk)$/i, "Boss Key"],
+  [/\s*\bdungeon maps?$/i, "Dungeon Map"],
+  [/\s*\bcompass$/i, "Compass"]
+];
+
+/**
+ * A dungeon's own item with the dungeon it belongs to: "drc small key" is
+ * Dragon Roost Cavern's. Null when the text doesn't say which dungeon.
+ */
+function findDungeonItem(query: string): MatchResult | null {
+  const text = query.trim().replace(/^(?:the|an?)\s+/i, "");
+  const item = DUNGEON_ITEM_NAMES.find(([pattern]) => pattern.test(text));
+  if (!item) return null;
+  const dungeonText = text.replace(item[0], "").trim();
+
+  const alias = data.areaAliases[normalize(dungeonText)];
+  if (alias && KEY_DUNGEONS.includes(alias)) {
+    return { name: `${alias} ${item[1]}`, score: 120, confidence: "exact", note: "Abbreviation match" };
+  }
+  // Anything shorter is too little to tell a dungeon by.
+  if (normalize(dungeonText).length < 3) return null;
+  const dungeon = findBest(dungeonText, KEY_DUNGEONS);
+  if (dungeon.confidence === "unknown") return null;
+  return {
+    ...dungeon,
+    name: `${dungeon.name} ${item[1]}`,
+    note: dungeon.confidence === "ambiguous" ? `${dungeon.note} ${item[1]}` : dungeon.note
+  };
+}
+
+/**
+ * An item by name. The item list has one "Small Key" and one "Boss Key" for
+ * every dungeon, so matching against it alone drops which dungeon a key is
+ * for - and with it any chance of the hint being the key recorded there.
+ */
+export function findBestItem(query: string): MatchResult {
+  const dungeonItem = findDungeonItem(query);
+  if (dungeonItem) return dungeonItem;
+  const match = findBest(query, data.itemSearchNames);
+  return { ...match, name: ITEM_NAME_ALIASES[match.name] ?? match.name };
 }
 
 function buildAreaAliasResult(area: string): MatchResult {

@@ -35,7 +35,7 @@ import {
 } from "$lib/logic/sphere-path-progress";
 import { getRequiredAndUnfinishedPlacementIds } from "$lib/logic/sphere-usefulness";
 import { getAvailableLocations, isLocationMarked } from "$lib/logic/locations";
-import { getBossRequirements } from "$lib/logic/dead-locations";
+import { getBossRequirements, type BossRequirement } from "$lib/logic/dead-locations";
 import { BOSS_LOCATIONS } from "$lib/gameData";
 import { getUnplacedAcquiredItems } from "$lib/logic/unplaced-items";
 import { isTriforceShardItem } from "$lib/logic/shard-tracking";
@@ -150,20 +150,29 @@ function computeFinishable(): boolean {
 }
 
 /**
- * Go mode: the run is finishable, and every boss it may ask for is beaten.
- * Race mode's barrier keeps Puppet Ganon's room shut until the required
- * bosses are down, and the logic reads holding what beats a boss as having
- * beaten it - so being finishable came on with the last fights still ahead.
+ * Go mode's other half, beside the run being finishable: every boss it may
+ * ask for is beaten. Race mode's barrier keeps Puppet Ganon's room shut until
+ * the required bosses are down, and the logic reads holding what beats a boss
+ * as having beaten it - so being finishable came on with the last fights still
+ * ahead.
  *
  * A boss is beaten once its heart container is checked. Only the bosses the
  * tracker knows race mode leaves out are spared: until the required ones are
  * all named, any of the rest could be one of them.
  */
-function computeGoMode(finishable: boolean): boolean {
-  if (!finishable) return false;
-  return Object.entries(getBossRequirements()).every(
+function areBossesBeaten(bosses: Record<string, BossRequirement> = getBossRequirements()): boolean {
+  return Object.entries(bosses).every(
     ([boss, requirement]) => requirement === "unrequired" || isLocationMarked(BOSS_LOCATIONS[boss] ?? "")
   );
+}
+
+/**
+ * Go mode by itself, for a browser source: it runs none of the analysis below,
+ * and this much of it is quick. `bosses` is what a race's host knows of them -
+ * a runner's own run often has none of the hints or marks that tell.
+ */
+export function isRunInGoMode(bosses?: Record<string, BossRequirement>): boolean {
+  return data.sphereLogicLoaded && areBossesBeaten(bosses) && computeFinishable();
 }
 
 /**
@@ -302,7 +311,7 @@ export async function computeSphereAnalysis({ board }: { board: boolean }): Prom
   // this with what I hold", so it is worked out even with the calculation off.
   const inventoryReachableKeys = computeInventoryReachableKeys();
   const finishable = computeFinishable();
-  const goMode = computeGoMode(finishable);
+  const goMode = finishable && areBossesBeaten();
   if (!settings.sphereCalculation) {
     return { calculation: null, relativeUnknown: null, certainLocationKeys: null, inventoryReachableKeys, finishable, goMode, board: null };
   }

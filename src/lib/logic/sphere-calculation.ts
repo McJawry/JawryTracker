@@ -15,6 +15,7 @@ import { getEffectiveEntranceMappings, getEntranceConnection, getEntrancesForAre
 // cycle is only ever walked at call time - neither module runs the other's
 // code while it is still loading - and the alternative was a second copy of
 // the walk that finds the boss behind a marked sector.
+import { getMarkedSectors } from "$lib/logic/boss-markers";
 import { getDefeatedBossEvents, getRequiredBossOptions } from "$lib/logic/entrance-paths";
 import { checked } from "$lib/state/checked.svelte";
 import { data } from "$lib/state/data.svelte";
@@ -456,7 +457,7 @@ function computeReachabilityContextKey(options: ReachabilityOptions): string {
     // walk every marked sector on each cache probe, while the marks and the
     // six heart containers are a couple of lookups. The entrances that turn a
     // mark into a named boss are already above.
-    highlightedSectors: sphere.highlightedSectors.map(normalize).sort(),
+    highlightedSectors: getMarkedSectors().map(normalize).sort(),
     defeatedBosses: options.ignoreDefeatedBosses ? "ignored" : getDefeatedBossEvents().map(normalize)
   });
 }
@@ -701,13 +702,13 @@ export function getPlacedOwnDungeonKeys(): Array<{ item: string; itemKey: string
     }));
 }
 
-/** How many of a dungeon key the seed holds in total. */
 /** A dungeon's own key, by name - "Earth Temple Small Key", "Boss Key". */
 export function isDungeonKeyName(item: string): boolean {
   return /\b(?:small|big|boss)\s+key$/i.test(String(item || ""));
 }
 
-function dungeonKeyCopyCount(item: string): number {
+/** How many of a dungeon key the seed holds in total. */
+export function dungeonKeyCopyCount(item: string): number {
   const key = normalize(item);
   if (!/small key$/.test(key)) return 1;
   return DUNGEON_KEY_LOGIC.find((entry) => key === normalize(`${entry.dungeon} Small Key`))?.smallKeyCount ?? 1;

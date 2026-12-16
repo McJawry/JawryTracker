@@ -16,7 +16,7 @@ import type { Hint } from "$lib/state/hints.svelte";
 import type { SpherePlacement } from "$lib/state/sphere.svelte";
 import type { SphereTrackingKnowledge } from "$lib/logic/sphere-tracking-knowledge";
 import type { RelativeUnknownResult } from "$lib/logic/sphere-inference";
-import { answersPathBoss, createPathAnswerContext, getBossLocation } from "$lib/logic/sphere-boss-icons";
+import { answersPathBoss, createPathAnswerContext, getBossLocation, getOutOfLogicDependencies } from "$lib/logic/sphere-boss-icons";
 import { getPathHintAreaLocations, getSphereHintAreaLocations } from "$lib/logic/locations";
 import {
   getMaximalSphereLogicInventory,
@@ -126,7 +126,12 @@ export function getPathBossProgressEntries(
         kind: "relative",
         level: level + 1,
         bossLocation: entry.progress.bossLocation,
-        logicalIds: bossPlacement ? relativeUnknown.dependencies.get(bossPlacement.id) ?? [] : []
+        logicalIds: bossPlacement
+          ? [
+              ...(relativeUnknown.dependencies.get(bossPlacement.id) ?? []),
+              ...(getOutOfLogicDependencies(knowledge.placements, calculation).get(bossPlacement.id) ?? [])
+            ]
+          : []
       };
     });
 
@@ -204,10 +209,14 @@ export function getPathHintSourceIds(
   }
 
   const placementsById = new Map(knowledge.placements.map((placement) => [placement.id, placement]));
+  const outOfLogic = getOutOfLogicDependencies(knowledge.placements, calculation);
   const dependenciesFor = (sourceId: string): string[] => {
     const placement = placementsById.get(sourceId);
     if (!placement) return [];
-    return calculation.dependencies[normalize(placement.location)] ?? relativeUnknown.dependencies.get(sourceId) ?? [];
+    return [
+      ...(calculation.dependencies[normalize(placement.location)] ?? relativeUnknown.dependencies.get(sourceId) ?? []),
+      ...(outOfLogic.get(sourceId) ?? [])
+    ];
   };
 
   // Keys are walked *through* rather than dropped here: a dungeon key is never

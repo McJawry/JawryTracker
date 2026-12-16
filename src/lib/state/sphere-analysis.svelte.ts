@@ -27,7 +27,7 @@ export interface SphereAnalysisCache {
    * the same reachability question asked once more with a different inventory.
    */
   finishable: boolean;
-  /** Finishable, with the bosses the run may ask for beaten - see computeGoMode(). */
+  /** Finishable, with the bosses the run may ask for beaten - see areBossesBeaten(). */
   goMode: boolean;
   /**
    * What only a Sphere Board shows - boss icons, path cards, the Filters

@@ -17,6 +17,9 @@
   import RaceStreamGrid from "./RaceStreamGrid.svelte";
   import { loadReferenceData } from "$lib/logic/data-loading";
   import "$lib/logic/hint-parsing"; // registers the hints parser (side effect)
+  import { isRunInGoMode } from "$lib/logic/sphere-board-analysis";
+  import { sphereAnalysisCache } from "$lib/state/sphere-analysis.svelte";
+  import { streamLook } from "$lib/state/stream-look.svelte";
   import { followRaceDisplay, followSoloDisplay, type StreamLook } from "$lib/tauri/race-stream";
   import type { StreamPart } from "$lib/logic/race-stream-grid";
 
@@ -38,6 +41,8 @@
     void loadReferenceData().then(() => {
       if (unmounted) return;
       loaded = true;
+      // Without this, app.html loads the page again after a while.
+      document.documentElement.dataset.streamStarted = "";
       const onLook = (next: StreamLook) => (look = next);
       stop = slot === "solo" ? followSoloDisplay(onLook) : followRaceDisplay(slot, onLook);
     });
@@ -45,6 +50,13 @@
       unmounted = true;
       stop();
     };
+  });
+
+  // GO MODE comes from the logic's analysis, which doesn't run here. So it's
+  // put where the item grid and the grid layout look for it: as the tracker
+  // said, or worked out from the run shown - see stream-look.svelte.ts.
+  $effect(() => {
+    if (part !== "areas") sphereAnalysisCache.goMode = streamLook.goMode ?? isRunInGoMode(streamLook.raceBosses ?? undefined);
   });
 
   $effect(() => {

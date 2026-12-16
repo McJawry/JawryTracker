@@ -488,16 +488,30 @@ body.never-hide-stream-backdrop .stream-backdrop-setting {
   animation: sphere-loading-spin 1s linear infinite;
 }
 
-/* Docked: the Sphere Board's spinner leads its Filters + Scale group, and the
-   Main Tracker's hugs the section name rather than floating mid-bar. */
+/* Docked: the Sphere Board's spinner leads its Filters + Scale group, while the
+   Main Tracker's, and the Hint Panel's Filters toggle, hug the section name
+   rather than floating mid-bar. */
 .dockable-titlebar-control {
   display: flex;
   align-items: center;
   gap: 8px;
 }
 
-.dockable-titlebar > .sphere-loading-spinner {
+.dockable-titlebar > .sphere-loading-spinner,
+.dockable-titlebar-control.leading {
   margin-right: auto;
+}
+
+/* The Hint Panel can be shrunk right down, and its title bar must not hold it
+   wider for having the Filters toggle: the name asks for no width of its own,
+   grows to fit when there is room, and is cut short when there isn't. */
+.section-hint-panel .dockable-titlebar-name {
+  flex: 1 1 auto;
+  width: 0;
+  max-width: max-content;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 @keyframes sphere-loading-spin {
@@ -1597,7 +1611,7 @@ body.sphere-assignment-mode .sector {
    of padding on every edge. The hint cards inside carry their own
    backgrounds, so nothing below needs a fill either. */
 .parsed-section {
-  grid-template-rows: auto auto auto;
+  grid-template-rows: auto auto;
   padding: 0;
   border: 0;
   border-radius: 0;
@@ -1624,11 +1638,10 @@ body.stream-mode .parsed-section {
   box-shadow: none;
 }
 
-/* The heading/filters strip keeps a solid backing in stream mode so it stays
+/* The filter tabs keep a solid backing in stream mode so they stay
    readable over a keyed background - but it takes the panel color, not a
    hardcoded cream. That fixed fill ignored the panel color entirely, and
    with light auto-contrast ink it left white text on a near-white box. */
-body.stream-mode .parsed-section .parsed-actions,
 body.stream-mode .parsed-section .tabs {
   padding: 8px;
   border-radius: 8px;
@@ -1645,28 +1658,6 @@ body.stream-mode .parsed-section .hint-list {
   justify-content: space-between;
   gap: 10px;
   margin-bottom: 10px;
-}
-
-.parsed-actions {
-  display: flex;
-  align-items: center;
-  justify-content: flex-start;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-bottom: 8px;
-}
-
-.parsed-actions .tool-button {
-  min-height: 26px;
-  padding: 0 8px;
-  font-size: 0.78rem;
-}
-
-/* Pushed to the end of the row so the counter reads as a status, not another
-   control crowding the buttons. */
-.parsed-count {
-  margin-left: auto;
-  white-space: nowrap;
 }
 
 textarea {
@@ -4119,21 +4110,6 @@ body.popout-window.stream-mode[data-popout="hint-panel"] .popout-section-content
   background: var(--stream-backdrop);
 }
 
-/* Filter visibility toggle in the Hint Panel header (moved out of Settings). */
-.filters-toggle {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  font-size: 11px;
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-.filters-toggle input {
-  margin: 0;
-}
-
-
 /* ---- Fixed-contrast surfaces -------------------------------------------
    --ink flips to white on a dark panel color. Only elements with their OWN
    hardcoded light fill keep fixed dark text; anything sitting directly on the
@@ -4172,9 +4148,6 @@ body.popout-window.stream-mode[data-popout="hint-panel"] .popout-section-content
 /* Section chrome sits on var(--panel), so it tracks the contrast ink. */
 .hint-panel,
 .hint-panel h2,
-.hint-panel .parsed-actions,
-.hint-panel .parsed-actions span,
-.hint-panel .filters-toggle,
 .hint-panel .empty-state {
   color: var(--ink);
 }
@@ -4193,11 +4166,16 @@ body.popout-window.stream-mode[data-popout="hint-panel"] .popout-section-content
   color: var(--ink);
 }
 
-/* "Auto" button beside a popout's scale slider (PopoutZoomSlider.svelte). */
+/* "Auto" button beside a popout's scale slider (PopoutZoomSlider.svelte). It
+   comes and goes with the slider, so it stays within the header's own height
+   rather than taking a tool button's 36px and shifting the content below. */
 .popout-zoom-auto {
-  padding: 1px 6px;
+  height: 18px;
+  min-height: 0;
+  padding: 0 6px;
+  border-radius: 3px;
   font-size: 10px;
-  line-height: 1.4;
+  line-height: 1;
 }
 
 /* The popout header holds the title and the scale control side by side. */
@@ -5173,7 +5151,7 @@ body.popout-window.stream-mode[data-popout="hint-panel"] .popout-section-content
 /* "GO MODE" over the item grid: everything needed to beat Ganondorf is held.
    Pulses so it catches the eye without a color change anywhere else, and is
    transparent to the pointer so the items under it stay clickable. */
-.tracking-item-grid .go-mode-banner {
+.go-mode-banner {
   position: absolute;
   inset: 0;
   z-index: 7;
@@ -5198,7 +5176,7 @@ body.popout-window.stream-mode[data-popout="hint-panel"] .popout-section-content
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .tracking-item-grid .go-mode-banner {
+  .go-mode-banner {
     animation: none;
     opacity: 1;
   }

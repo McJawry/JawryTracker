@@ -380,10 +380,12 @@ export function createPathAnswerContext(
   // Who leans on whom: a placement whose location needed another's item can't
   // count as found without it.
   const dependents = new Map<string, string[]>();
+  const outOfLogic = getOutOfLogicDependencies(placements, calculation);
   placements.forEach((placement) => {
     const needs = new Set([
       ...(calculation.dependencies[normalize(placement.location)] ?? []),
-      ...(relativeUnknown?.dependencies.get(placement.id) ?? [])
+      ...(relativeUnknown?.dependencies.get(placement.id) ?? []),
+      ...(outOfLogic.get(placement.id) ?? [])
     ]);
     needs.forEach((sourceId) => {
       if (!dependents.has(sourceId)) dependents.set(sourceId, []);
@@ -431,6 +433,77 @@ export function createPathAnswerContext(
   };
 }
 
+const outOfLogicDependencyCache = new WeakMap<SphereCalculationResult, Map<string, string[]>>();
+
+/**
+ * For each recorded find the spheres can't place, the recorded finds it
+ * couldn't have been reached without, whatever else was in hand.
+ *
+ * The spheres only go as far as the logic can prove, so a find behind
+ * something nobody recorded has no sphere, and its dependencies only name
+ * other finds that have none (inferRelativeUnknownSpheres). Every chain through
+ * it stopped there. Kalle Demos checked with no Boomerang written down is the
+ * case: the Forbidden Woods was entered from the Tower of the Gods, which
+ * needed Farore's Pearl, which needed both Picto Boxes - but nothing tied the
+ * heart container to the Pearl, so Orca's letter and the Command Melody in it
+ * hung off nothing, and Molgera stayed open on the Picto Box's island.
+ *
+ * Whatever the missing piece turns out to be, some finds are needed regardless.
+ * So this asks with everything in hand (getMaximalSphereLogicInventory), one
+ * recorded copy taken away at a time: a location that drops out of reach can't
+ * be had without that copy. Anything an unrecorded item could stand in for
+ * stays in reach, so nothing is claimed that the missing piece might undo.
+ */
+export function getOutOfLogicDependencies(placements: SpherePlacement[], calculation: SphereCalculationResult): Map<string, string[]> {
+  const cached = outOfLogicDependencyCache.get(calculation);
+  if (cached) return cached;
+  const result = new Map<string, string[]>();
+  outOfLogicDependencyCache.set(calculation, result);
+
+  const collected = placements.filter((placement) => !placement.fromHint);
+  const targets = collected.filter((placement) => !Number.isInteger(calculation.placementSpheres[placement.id]));
+  if (!targets.length) return result;
+
+  const everything = getMaximalSphereLogicInventory();
+  const reachCache = new Map<string, Set<string>>();
+  // Asked the way the must-have test asks: a chest crossed off doesn't hand
+  // over what reaching it cost.
+  const reach = (takenKey: string, options: ReachabilityOptions): Set<string> => {
+    const cacheKey = `${takenKey}|${JSON.stringify(options)}`;
+    let reachable = reachCache.get(cacheKey);
+    if (!reachable) {
+      const index = takenKey ? everything.findIndex((item) => getSphereInventoryItemKey(item) === takenKey) : -1;
+      const items = index < 0 ? everything : [...everything.slice(0, index), ...everything.slice(index + 1)];
+      reachable = getSphereReachabilityWithPlacedDungeonKeys(items, options);
+      reachCache.set(cacheKey, reachable);
+    }
+    return reachable;
+  };
+
+  // Keys are left to the key logic: a recorded one already has to be fetched
+  // from its chest, so what that chest costs carries through by itself.
+  const sources = collected.filter((placement) => !isDungeonKeyName(placement.item));
+  targets.forEach((target) => {
+    const locationKey = normalize(target.location);
+    // From the start, or - with the dungeon's door not written down yet - from
+    // inside it, as the must-have test falls back to.
+    let options: ReachabilityOptions = { ignoreCheckedLocations: true };
+    if (!reach("", options).has(locationKey)) {
+      const dungeonStart = data.sphereWorld?.dungeonStarts?.[normalize(getAreaFromLocation(target.location))];
+      if (!dungeonStart) return;
+      options = { ...options, additionalStartAreas: [dungeonStart] };
+      if (!reach("", options).has(locationKey)) return;
+    }
+    const needs = sources.filter((source) => {
+      if (source.id === target.id) return false;
+      const key = getSphereInventoryItemKey(source.item, source.location);
+      return Boolean(key) && !reach(key, options).has(locationKey);
+    });
+    if (needs.length) result.set(target.id, needs.map((source) => source.id));
+  });
+  return result;
+}
+
 /**
  * Either test: the item the boss cannot do without, or one it could turn on -
  * read against what the run has recorded, when it is given (PathAnswerContext).
@@ -470,8 +543,13 @@ export function buildPathBossLocationIcons(
     });
   };
   const addBoss = (location: string, bossName: string) => addBosses(location, [bossName]);
+  const outOfLogic = getOutOfLogicDependencies(knowledge.placements, calculation);
   const placementDependencies = (placement: SpherePlacement) =>
-    unique([...(calculation.dependencies[normalize(placement.location)] || []), ...(relativeUnknown.dependencies.get(placement.id) || [])]);
+    unique([
+      ...(calculation.dependencies[normalize(placement.location)] || []),
+      ...(relativeUnknown.dependencies.get(placement.id) || []),
+      ...(outOfLogic.get(placement.id) || [])
+    ]);
   const locationDependencies = (location: string) =>
     unique([...(calculation.dependencies[normalize(location)] || []), ...(relativeUnknown.availableDependencies.get(normalize(location)) || [])]);
 

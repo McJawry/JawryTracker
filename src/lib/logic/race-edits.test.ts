@@ -65,6 +65,14 @@ describe("a race host's edits", () => {
     expect(applyRaceEdits(merged, edits, describeLine).notes).toBe("hookshot (sword) at windfall\n");
   });
 
+  it("keep a marker of the hints' that the host took off, until it's put back", () => {
+    const shown = { ...merged, sphere: JSON.stringify({ ...JSON.parse(merged.sphere), unmarkedSectors: ["Forest Haven"] }) };
+    const edits = findRaceEdits(shown, merged, describeLine);
+    expect(edits).toEqual({ sphere: { "unmarked|forest haven": "Forest Haven" } });
+    expect(JSON.parse(applyRaceEdits(merged, edits, describeLine).sphere).unmarkedSectors).toEqual(["Forest Haven"]);
+    expect(findRaceEdits(merged, shown, describeLine)).toEqual({ sphere: { "unmarked|forest haven": null } });
+  });
+
   it("give way to a runner's tracker sending something new for the same field, and only that", () => {
     const edits = {
       items: { "Progressive Sword": "3", Bait: "1" },

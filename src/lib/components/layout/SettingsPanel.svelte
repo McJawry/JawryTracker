@@ -39,7 +39,7 @@
   import RaceTrackingSettings from "./RaceTrackingSettings.svelte";
   import StreamDisplaySettings from "./StreamDisplaySettings.svelte";
   import InfoTip from "$lib/components/shared/InfoTip.svelte";
-  import { SOLO_DISPLAY_SOURCES } from "$lib/constants";
+  import { KEY_ICON_COLOR_BLINDNESS_LABELS, SOLO_DISPLAY_SOURCES } from "$lib/constants";
   import { getStreamSourceSize } from "$lib/logic/race-stream-grid";
   import { soloDisplay } from "$lib/state/solo-display.svelte";
   import { confirmAction } from "$lib/tauri/confirm-dialog";
@@ -378,6 +378,14 @@
       <span>Hint arrow position</span>
       <input type="range" min="28" max="72" bind:value={settings.hintArrowPosition} onchange={update} />
     </label>
+    <label class="setting-control">
+      <span>Key icon color blindness</span>
+      <select bind:value={settings.keyIconColorBlindness} onchange={update}>
+        {#each Object.entries(KEY_ICON_COLOR_BLINDNESS_LABELS) as [value, label] (value)}
+          <option {value}>{label}</option>
+        {/each}
+      </select>
+    </label>
   </fieldset>
   {/if}
 
@@ -537,6 +545,7 @@
           "The first shows the item grid and the dungeons together. The other two show the item grid alone, and the whole row of dungeons and misc areas, to place apart.",
           "Set each Browser Source in OBS to the size above its address: it draws everything at the size it's set to, and at that size the boss portraits are drawn at their own resolution. Any size of the same shape fills it.",
           "It shows whatever this tracker shows, in a race too. A race host's runners each have their own address in the Race Tracking tab.",
+          "OBS and the tracker can be opened in any order: a source waits for the tracker and comes back by itself. Add it with the tracker open. If one stays empty, press its Refresh button in OBS while the tracker is open.",
           "Turned off, the tracker serves nothing and listens on no port."
         ]}
       />

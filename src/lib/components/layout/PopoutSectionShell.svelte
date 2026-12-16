@@ -10,6 +10,7 @@
   import { settings } from "$lib/state/settings.svelte";
   import PopoutZoomSlider from "./PopoutZoomSlider.svelte";
   import SphereLoadingSpinner from "./SphereLoadingSpinner.svelte";
+  import HintFiltersToggle from "$lib/components/hints/HintFiltersToggle.svelte";
   import { announceRedockOnUnload, announceGeometryChanges } from "$lib/tauri/popout-session";
   import { loadReferenceData } from "$lib/logic/data-loading";
   import { restoreRandoSync } from "$lib/tauri/rando-sync";
@@ -109,6 +110,8 @@
            the Sphere Board has its own shell (PopoutSphereShell). -->
       {#if sectionId === "main-tracker"}
         <SphereLoadingSpinner />
+      {:else if sectionId === "hint-panel"}
+        <HintFiltersToggle />
       {/if}
       <PopoutZoomSlider {sectionId} {autoScale} />
     </header>
@@ -156,8 +159,25 @@
   }
 
   /* Left end of the header, the slider staying where it is on the right. */
-  .popout-header :global(.sphere-loading-spinner) {
+  .popout-header :global(.sphere-loading-spinner),
+  .popout-header :global(.hint-filters-toggle) {
     margin-right: auto;
+  }
+
+  /* The slider gives way before anything beside it is pushed off the edge:
+     the Hint Panel and Notes windows go down to 220-240px wide. */
+  .popout-header :global(.sphere-zoom-slider),
+  .popout-header :global(.sphere-zoom-slider input[type="range"]) {
+    min-width: 0;
+  }
+
+  /* With the Filters toggle and "Auto" both beside it, that would leave the
+     slider no track at all in the narrowest windows, so its "Scale" caption
+     goes first. */
+  @media (max-width: 300px) {
+    .popout-header :global(.hint-filters-toggle ~ .sphere-zoom-slider > span:first-child) {
+      display: none;
+    }
   }
 
   .popout-section-content {

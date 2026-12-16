@@ -50,8 +50,8 @@ what you have found, and shows where each boss path can still lead.
    settings. If you generate a new seed later, ⚙️ and its **Sync** button show ⚠️ until you
    press **Sync**. Your current run never changes on its own.
 4. Press **Start New Tracker** in the Control Panel when you start a new seed. If the seed gives
-   you random starting items, the tracker switches to *KorL+Starting* mode so you can click them
-   in (see [Toolbar](#toolbar)).
+   you random starting items or has KorL hints, the tracker switches to *KorL+Starting* mode so you
+   can mark those items and the areas KorL calls foolish (see [Toolbar](#toolbar)).
 
 ---
 
@@ -84,7 +84,7 @@ The tracker is split into sections: **Control Panel**, **Main Tracker**, **Spher
 | **KorL+Starting** | While it's on, right-clicking an area on the map, or clicking a location in a location list, marks it foolish: the tracker adds a `no` line for it to the hint notes, just as if you'd typed it. Do the same again to take the line out. **Clear All** in a location list marks the whole area. If the seed gives out random starting items, clicking an item in the Item Tracker marks it as one of them, and the item grid flashes. Click the button again, or **>DONE MARKING<** under the item grid, to stop. |
 | **Clear dead** | Checks off every location that can't hold anything the seed needs (see [Clear dead](#clear-dead) below). One undo puts them all back, and the tooltip lists what the last press cleared. |
 | Ho Ho / Blue Chu checkboxes | Show or hide the Old Man Ho Ho and Blue Chu Jelly markers on the map, when the seed tracks them. |
-| **Mark sectors leading to a required boss** | Click sectors on the map to flag them with a marker. While you're marking, sectors where the seed's entrance settings can't put a required boss are shaded and can't be clicked. The marker spins once you can open the door on that sector, and settles once the boss behind it is found. Right-click the map to stop marking. |
+| **Mark sectors leading to a required boss** | Click sectors on the map to flag them with a marker. While you're marking, sectors where the seed's entrance settings can't put a required boss are shaded and can't be clicked. The marker spins once you can open the door on that sector, and settles once the boss behind it is found. Right-click the map to stop marking. In race mode with neither dungeon nor boss entrances shuffled, the markers place themselves once your path hints settle every required boss: by naming it, or by pointing into its dungeon. Until then (two hints name the same boss, say, or one names Ganondorf) none are placed. You can still take one off by clicking it. |
 
 **Tracker settings (⚙️)**
 
@@ -293,7 +293,8 @@ closest item, area, location or boss, so short forms work.
 | `no ganon maze` | Marks an area or a single location as **foolish**, and checks it off without visiting it. Several areas can be named at once, and the line shows in red. **KorL+Starting** mode writes these lines for you (see [Toolbar](#toolbar)). It doesn't show in the Hint Panel, unless the tracker can't tell what it names: then it shows under **Review**. In race mode, a line naming a dungeon leaves its boss unchecked, since a required dungeon's boss still has to be beaten. **Clear dead** checks off the bosses race mode leaves out, and treats the line as foolish (see [Clear dead](#clear-dead)). |
 
 Common abbreviations work for areas, for example **FF**, **DRI**, **DRC**, **FW**, **FH**,
-**GT**, **NFI** and **SFI**, and for bosses, for example **KD**. A line the tracker can't read
+**GT**, **NFI** and **SFI**, and for bosses, for example **KD**. Small and big keys can be written
+**SK** and **BK**, with or without their dungeon: `drc sk at needle rock`. A line the tracker can't read
 confidently shows up under **Review** in the Hint Panel, with the guessed name in orange in stream
 mode; hover it to see what else it could mean. The part it is sure of still counts: `wind to kal`
 could be Windfall Island or the Wind Temple, but it still makes Kalle Demos a required boss.
@@ -427,6 +428,8 @@ Open **Settings** from the Control Panel.
       areas (Mailbox, Great Sea, Hyrule, Ganon's Tower), as the tracker shows it, location
       counts included.
 
+    **GO MODE** flashes over the items when it does in your tracker, in the grid layout too.
+
     The first one can use the grid layout; the other two keep the tracker's look. Each address
     has the size to set its Browser Source to above it, like `387 × 295` for the item grid. A
     source draws everything at the size it's set to, and at that size the boss portraits are
@@ -434,8 +437,19 @@ Open **Settings** from the Control Panel.
     **Transparent background** and **Generic Triforce shards** work the same as a race's browser sources (see
     [Race Tracking](#race-tracking)) and share their settings. It shows whatever your tracker
     shows, in a race too. Turned off, the tracker listens on no port at all.
+
+    OBS and the tracker can be opened in any order, and the tracker restarted: a source waits
+    for the tracker and comes back by itself. That takes one load with the tracker open, so add
+    the source with the tracker running. A source added with version 0.7.0 or older needs its
+    **Refresh** button in OBS pressed once. Only press **Refresh** while the tracker is open,
+    and leave the source's **Refresh browser when scene becomes active** off: OBS then skips the
+    part that waits, and a source refreshed with the tracker closed stays empty until it's
+    refreshed again.
 - **Appearance**:
   - Page background and panel colors, item icon size and hint arrow position.
+  - Each dungeon's keys have their own color on the hint cards, the map and the Sphere Tracker:
+    red for DRC, green for FW, cyan for TotG, blue for ET and yellow for WT. **Key icon color
+    blindness** switches to colors made for protanopia, deuteranopia, tritanopia or achromatopsia.
   - **Stream mode** makes the Hint Panel see-through and paints a **stream backdrop** color
     behind the hint panel, item grid and dungeon row, ready for a chroma key.
   - **Presets** has built-in color sets.
@@ -463,6 +477,10 @@ folder** (`Documents/JawryTracker`, shared by every copy of the app on the compu
 - If the app ever starts with an empty run, it restores from `autosave.json`. To move a run to
   another copy of the app, copy that file into the other copy's `data` folder before starting it,
   or use **Load autosave file…**.
+- If the part of Windows that draws the tracker's windows (WebView2) crashes, the tracker restarts
+  itself with your run. A USB drive that disconnects for a moment can cause that when the tracker
+  runs from it. The tracker then waits for the drive to come back before it restarts. After three
+  restarts in a row it stops and says so.
 - **Load saves → Save as** keeps a named copy that the autosave never overwrites. **Load run from
   savefile** brings it back.
 - **Refresh Autosave** re-reads this copy's `autosave.json`, for example after you swapped the
@@ -547,10 +565,14 @@ shows none of it.
   to OBS as a **Browser Source**, at the size shown above the address. It shows that runner's own items and dungeon row on a
   transparent background, scaled to the source's size. The address stays the same from one race
   to the next, so the OBS scene only needs setting up once. It shows while your tracker is
-  hosting.
+  hosting, and waits for it otherwise, the same way as the solo browser source (see
+  [Settings](#settings)). Add it to OBS while you're hosting.
   - The dungeon row's crosses and checks go by what the host's tracker knows from all the runs
     together, as every runner races the same dungeons. A runner's own green checks come from
     the boss heart containers checked in their run.
+  - **GO MODE** flashes over a runner's items once they have everything needed to beat the game
+    and every required boss is beaten in their run. It goes by what the host knows of the
+    bosses too, and works in either layout, also while you or an admin track for them.
 - **Grid layout**: turn on **Grid layout** under **Browser sources** to show each runner's
   items as a grid of square black cells instead, like race restreams use. Set how many columns
   and rows it has, and the tab says whether this seed's items fit.

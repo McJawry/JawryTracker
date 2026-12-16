@@ -3,7 +3,7 @@
   import { settings, saveSettings } from "$lib/state/settings.svelte";
   import { ui, setMarkStartingMode } from "$lib/state/ui.svelte";
   import { clearRun } from "$lib/state/new-run";
-  import { data } from "$lib/state/data.svelte";
+  import { startsInMarkMode } from "$lib/logic/foolish-marks";
   import { openPopoutWindow } from "$lib/tauri/popout-window";
   import { confirmAction } from "$lib/tauri/confirm-dialog";
   import { HIDEABLE_SECTIONS, SECTION_META } from "$lib/section-meta";
@@ -29,13 +29,12 @@
     if (!(await confirmAction("Start a new tracker? This clears notes, checked locations, items, and sphere placements."))) return;
 
     clearRun();
-    // A fresh run is exactly when the seed's random starting items get
-    // entered, so arm the mode rather than making the user find the button -
-    // but only for a seed that hands any out (Start With Random Item, or its
-    // sliding-item twin). The rest of the starting gear comes from the config
-    // by itself. With no config synced there is no telling, so it is armed.
-    const hasConfig = Boolean(settings.randoConfigText?.trim());
-    setMarkStartingMode(!hasConfig || data.randomStartingItemCount > 0);
+    // A fresh run is exactly when the seed's random starting items and KorL's
+    // hints get entered, so arm the mode rather than making the user find the
+    // button - but only for a seed that has either. The rest of the starting
+    // gear comes from the config by itself. With no config synced there is no
+    // telling, so it is armed.
+    setMarkStartingMode(startsInMarkMode());
   }
 
   // Every panel keeps a button here whether it is open or not, so the control

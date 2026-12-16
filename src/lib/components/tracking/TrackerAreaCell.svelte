@@ -23,10 +23,10 @@
     showHoveredRowName,
     clearHoveredRowName
   } from "$lib/state/ui.svelte";
-  import { sphere, toggleSectorHighlight } from "$lib/state/sphere.svelte";
   import { TRACKED_AREAS } from "$lib/gameData";
   import { getSectorHints, getStaticSectorIcons, getAreaHints } from "$lib/logic/map-icons";
   import { assignDungeonToSector, canSectorHoldDungeon } from "$lib/logic/entrances";
+  import { getMarkedSectors, toggleSectorMark } from "$lib/logic/boss-markers";
   import { canOpenSectorDoor, canSectorHoldBossMarker, isBossFoundOnSector } from "$lib/logic/entrance-paths";
   import MapIcon from "$lib/components/map/MapIcon.svelte";
 
@@ -75,7 +75,7 @@
   // on the matching control in the area's location list.
   const markerIcons = $derived(targetKind === "sector" ? getStaticSectorIcons(areaName) : []);
 
-  const isHighlighted = $derived(targetKind === "sector" && sphere.highlightedSectors.includes(areaName));
+  const isHighlighted = $derived(targetKind === "sector" && getMarkedSectors().includes(areaName));
   // Once the boss behind the sector is known the marker has done its job, so
   // it settles into a found state rather than vanishing - the answer stays on
   // the map. Until then it spins when a door here will actually open, so a
@@ -115,7 +115,7 @@
     // Marking a sector as leading to a required boss takes over the click -
     // the location list would otherwise open on top of what is being marked.
     if (ui.highlightSectorMode && targetKind === "sector") {
-      if (!markerBlocked) toggleSectorHighlight(areaName);
+      if (!markerBlocked) toggleSectorMark(areaName);
       return;
     }
     if (ui.pendingEntranceAssignment) {
