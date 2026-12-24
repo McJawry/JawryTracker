@@ -57,6 +57,12 @@ describe("mergeRaceRuns", () => {
     expect(Object.keys(merged.sphere.entranceConnections)).toHaveLength(2);
   });
 
+  it("keeps every entrance any runner marked useless, once", () => {
+    const marked = (...uselessEntrances: string[]) => ({ ...runner({}), sphere: JSON.stringify({ uselessEntrances }) });
+    const merged = mergeRaceRuns({ 1: marked("A -> B"), 2: marked("A -> B", "C -> D"), 3: runner({}) });
+    expect(merged.sphere.uselessEntrances).toEqual(["A -> B", "C -> D"]);
+  });
+
   it("keeps one placement where both runners recorded the same item", () => {
     const merged = mergeRaceRuns({
       1: runner({ placements: [at(100, "Hookshot", "Windfall Island - Jail Maze")] }),

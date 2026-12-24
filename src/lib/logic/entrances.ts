@@ -652,6 +652,60 @@ export function disconnectEntrance(source: TrackerEntrance): void {
   saveSphereState();
 }
 
+/** The other side of a two-way entrance, both given as normalized edges. */
+function getOppositeEdge(edge: string): string {
+  const entry = data.sphereWorld?.shuffleEntranceByEdge?.[edge]?.entry;
+  if (!entry?.reverse) return "";
+  const forward = normalize(getEntranceName(entry.forward.parent, entry.forward.connected));
+  const reverse = normalize(getEntranceName(entry.reverse.parent, entry.reverse.connected));
+  return edge === forward ? reverse : forward;
+}
+
+/**
+ * The other end of the passage an entrance is one end of, when entrances are
+ * coupled: the way back from wherever it came out. While that is unrecorded it
+ * is the entrance's own way back - unless that one is recorded, which makes it
+ * an end of some other passage.
+ */
+function getCoupledEdge(edge: string): string {
+  if (data.sphereOptions?.decouple_entrances) return "";
+  const { destinations, claimed } = getResolvedConnections();
+  if (!destinations.has(edge)) {
+    const back = getOppositeEdge(edge);
+    return destinations.has(back) ? "" : back;
+  }
+  const arrival = [...claimed].find(([, source]) => source === edge)?.[0];
+  return arrival ? getOppositeEdge(arrival) : "";
+}
+
+/** Whether a mark in sphere.uselessEntrances covers this entrance: its own, or its other end's. */
+function getUselessMarkTest(entrance: TrackerEntrance): (marked: string) => boolean {
+  const edge = normalize(entrance.name);
+  const coupled = getCoupledEdge(edge);
+  return (marked) => {
+    const key = normalize(marked);
+    return key === edge || (coupled !== "" && key === coupled);
+  };
+}
+
+/**
+ * Crossed out as not worth going through. Coupled entrances are crossed out
+ * from either end; decoupled, each side is an entrance of its own and only the
+ * one marked is.
+ */
+export function isEntranceUseless(entrance: TrackerEntrance): boolean {
+  return sphere.uselessEntrances.length > 0 && sphere.uselessEntrances.some(getUselessMarkTest(entrance));
+}
+
+export function setEntranceUseless(entrance: TrackerEntrance, useless: boolean): void {
+  if (isEntranceUseless(entrance) === useless) return;
+  const covers = getUselessMarkTest(entrance);
+  sphere.uselessEntrances = useless
+    ? [...sphere.uselessEntrances, entrance.name]
+    : sphere.uselessEntrances.filter((marked) => !covers(marked));
+  saveSphereState();
+}
+
 /**
  * Whether an entrance is worth a row at all.
  *

@@ -43,10 +43,18 @@ export interface SphereState {
   highlightedSectors: string[];
   /** Sectors whose marker came from the hints and was taken off by hand. */
   unmarkedSectors: string[];
+  /**
+   * Entrances crossed out as not worth going through, by the "Parent ->
+   * Connected" name entranceConnections uses. Only the one that was clicked:
+   * what it crosses out along with it when entrances are coupled is worked out
+   * (isEntranceUseless in entrances.ts). A reminder in the entrance lists and
+   * nothing more - the logic never reads it.
+   */
+  uselessEntrances: string[];
 }
 
 function defaultSphereState(): SphereState {
-  return { placements: [], entranceMappings: {}, entranceConnections: {}, chartMappings: {}, randomStartingItems: [], requiredBossOverrides: {}, highlightedSectors: [], unmarkedSectors: [] };
+  return { placements: [], entranceMappings: {}, entranceConnections: {}, chartMappings: {}, randomStartingItems: [], requiredBossOverrides: {}, highlightedSectors: [], unmarkedSectors: [], uselessEntrances: [] };
 }
 
 export function loadSphereState(): SphereState {
@@ -60,7 +68,8 @@ export function loadSphereState(): SphereState {
       randomStartingItems: Array.isArray(stored.randomStartingItems) ? stored.randomStartingItems : [],
       requiredBossOverrides: stored.requiredBossOverrides || {},
       highlightedSectors: Array.isArray(stored.highlightedSectors) ? stored.highlightedSectors : [],
-      unmarkedSectors: Array.isArray(stored.unmarkedSectors) ? stored.unmarkedSectors : []
+      unmarkedSectors: Array.isArray(stored.unmarkedSectors) ? stored.unmarkedSectors : [],
+      uselessEntrances: Array.isArray(stored.uselessEntrances) ? stored.uselessEntrances : []
     };
   } catch {
     return defaultSphereState();

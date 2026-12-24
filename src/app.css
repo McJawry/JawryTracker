@@ -1075,6 +1075,13 @@ body.never-hide-stream-backdrop .stream-backdrop-setting {
   color: #000;
 }
 
+/* An entrance marked useless, crossed out as a checked location is. After
+   .entrance-known, which it outranks: recorded or not, it's done with. */
+.location-drop-option.entrance-drop-option.entrance-useless {
+  color: rgba(40, 30, 10, 0.45);
+  text-decoration: line-through;
+}
+
 /* Armed for item assignment - matches the sector's pulse on the map. */
 .location-drop-option.pulsing {
   animation: tracker-area-pulse-text 1.1s ease-in-out infinite;

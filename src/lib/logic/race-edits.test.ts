@@ -65,6 +65,17 @@ describe("a race host's edits", () => {
     expect(applyRaceEdits(merged, edits, describeLine).notes).toBe("hookshot (sword) at windfall\n");
   });
 
+  it("keep an entrance the host marked useless, and one they brought back", () => {
+    const door = "Outset Island -> Outset Rose's House";
+    const before = run({ sphere: { uselessEntrances: ["Windfall Island -> Windfall Jail"] } });
+    const shown = run({ sphere: { uselessEntrances: [door] } });
+    const edits = findRaceEdits(shown, before, describeLine);
+    expect(edits).toEqual({
+      sphere: { "useless|outset island -> outset rose's house": door, "useless|windfall island -> windfall jail": null }
+    });
+    expect(JSON.parse(applyRaceEdits(before, edits, describeLine).sphere).uselessEntrances).toEqual([door]);
+  });
+
   it("keep a marker of the hints' that the host took off, until it's put back", () => {
     const shown = { ...merged, sphere: JSON.stringify({ ...JSON.parse(merged.sphere), unmarkedSectors: ["Forest Haven"] }) };
     const edits = findRaceEdits(shown, merged, describeLine);

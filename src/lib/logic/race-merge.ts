@@ -198,7 +198,8 @@ export function toSphereState(value: unknown): SphereState {
     randomStartingItems: asArray<string>(stored.randomStartingItems),
     requiredBossOverrides: asRecord<boolean>(stored.requiredBossOverrides),
     highlightedSectors: asArray<string>(stored.highlightedSectors),
-    unmarkedSectors: asArray<string>(stored.unmarkedSectors)
+    unmarkedSectors: asArray<string>(stored.unmarkedSectors),
+    uselessEntrances: asArray<string>(stored.uselessEntrances)
   };
 }
 
@@ -225,6 +226,7 @@ export function mergeRaceRuns(
   const requiredBossOverrides: Record<string, boolean> = {};
   const highlightedSectors = new Set<string>();
   const unmarkedSectors = new Set<string>();
+  const uselessEntrances = new Set<string>();
 
   runners.forEach((runner) => {
     Object.entries(asRecord<boolean>(parseJson(runner.stores.checked))).forEach(([key, value]) => {
@@ -251,6 +253,7 @@ export function mergeRaceRuns(
     });
     sphereOf(runner).highlightedSectors.forEach((sector) => highlightedSectors.add(sector));
     sphereOf(runner).unmarkedSectors.forEach((sector) => unmarkedSectors.add(sector));
+    sphereOf(runner).uselessEntrances.forEach((entrance) => uselessEntrances.add(entrance));
   });
 
   // The host's seed config is the race's. Only a host without one falls back
@@ -269,7 +272,8 @@ export function mergeRaceRuns(
       randomStartingItems: mergeMultiset(runners.map((runner) => sphereOf(runner).randomStartingItems)),
       requiredBossOverrides,
       highlightedSectors: [...highlightedSectors],
-      unmarkedSectors: [...unmarkedSectors]
+      unmarkedSectors: [...unmarkedSectors],
+      uselessEntrances: [...uselessEntrances]
     },
     dungeonItems,
     config

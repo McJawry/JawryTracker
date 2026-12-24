@@ -59,7 +59,8 @@ const STORES: HealedStore[] = [
         Object.keys(sphere.chartMappings).length > 0 ||
         sphere.randomStartingItems.length > 0 ||
         Object.keys(sphere.requiredBossOverrides).length > 0 ||
-        sphere.highlightedSectors.length > 0),
+        sphere.highlightedSectors.length > 0 ||
+        sphere.uselessEntrances.length > 0),
     restore: saveSphereState
   },
   {

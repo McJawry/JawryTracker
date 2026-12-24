@@ -3,7 +3,8 @@
   // map area instead of floating as a positioned overlay near the click, so
   // it reads like the randomizer's own location list. Left-click a location
   // toggles its checked state; right-click arms it for item assignment
-  // (which makes it - and its sector - pulse purple).
+  // (which makes it - and its sector - pulse purple). Right-clicking an
+  // entrance crosses it out as useless instead.
   //
   // It also carries the area's entrance list, the way the randomizer's tracker
   // puts Locations and Entrances behind one button each on the same panel -
@@ -30,6 +31,8 @@
     getTargetEntrances,
     isEntranceConnected,
     isEntranceRecordedDirectly,
+    isEntranceUseless,
+    setEntranceUseless,
     type TrackerEntrance
   } from "$lib/logic/entrances";
   import {
@@ -149,9 +152,16 @@
 
   // Upstream filters an entrance on its original name as well as the area it
   // connects to, so typing an area name finds every entrance leading there.
-  const entranceList = $derived(
+  const matchingEntrances = $derived(
     filter ? entrances.filter((entrance) => matches(entrance.name) || matches(getEntranceListLabel(entrance))) : entrances
   );
+  // Crossed-out entrances go to the bottom, out of the way of the ones still
+  // worth trying. Both halves keep the order they came in.
+  const uselessEntrances = $derived(new Set(matchingEntrances.filter(isEntranceUseless)));
+  const entranceList = $derived([
+    ...matchingEntrances.filter((entrance) => !uselessEntrances.has(entrance)),
+    ...uselessEntrances
+  ]);
   const targets = $derived.by(() => {
     if (!selectedEntrance) return [];
     const pool = getTargetEntrances(selectedEntrance);
@@ -234,6 +244,24 @@
     if (!selectedEntrance) return;
     connectEntrance(selectedEntrance, target);
     setView("entrances");
+  }
+
+  /** Right-clicking an entrance crosses it out as useless, and again brings it back. */
+  function toggleUseless(entrance: TrackerEntrance) {
+    if (ui.itemDrag) return;
+    setEntranceUseless(entrance, !isEntranceUseless(entrance));
+    // The row has just moved out from under the pointer, which is not
+    // something it hears about.
+    hideRequirementTooltip();
+    clearHoveredRowName();
+  }
+
+  /** Right-clicking an exit: that is where the entrance led, and it's useless. */
+  function chooseUselessTarget(target: TrackerEntrance) {
+    if (!selectedEntrance || ui.itemDrag) return;
+    const entrance = selectedEntrance;
+    chooseTarget(target);
+    setEntranceUseless(entrance, true);
   }
 
   /** Clicking the chart that is already recorded here takes it off again. */
@@ -398,14 +426,19 @@
     {:else if view === "entrances"}
       <div class="location-drop-column entrance-drop-column">
         {#each entranceList as entrance (entrance.name)}
+          {@const useless = uselessEntrances.has(entrance)}
           <div class="entrance-drop-row">
             <button
               type="button"
               class="location-drop-option entrance-drop-option"
               class:inaccessible={!isSphereExitTraversable(entrance.parent, entrance.connected)}
               class:entrance-known={isEntranceConnected(entrance)}
-              title={entrance.name}
+              class:entrance-useless={useless}
+              title={useless
+                ? `${entrance.name} - marked useless, right-click to bring it back`
+                : `${entrance.name} - right-click to mark it useless`}
               onclick={() => openTargets(entrance)}
+              oncontextmenu={() => toggleUseless(entrance)}
               onmouseenter={(event) => {
                 showHoveredRowName(getEntranceDescription(entrance));
                 // The same breakdown the location rows show, for the door:
@@ -464,8 +497,9 @@
           <button
             type="button"
             class="location-drop-option entrance-drop-option"
-            title={target.name}
+            title="{target.name} - right-click to also mark {getEntranceSourceLabel(selectedEntrance)} useless"
             onclick={() => chooseTarget(target)}
+            oncontextmenu={() => chooseUselessTarget(target)}
             onmouseenter={() => showHoveredRowName(getEntranceDescription(target))}
             onmouseleave={clearHoveredRowName}
           >
@@ -493,7 +527,11 @@
     padding: 1px 4px;
   }
 
+  /* Above the island's art, as the locations are: under it, every color in
+     the list washed out, and a crossed-out entrance all but vanished. */
   .entrance-drop-column {
+    position: relative;
+    z-index: 1;
     overflow-y: auto;
   }
 

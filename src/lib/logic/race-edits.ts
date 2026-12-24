@@ -154,7 +154,8 @@ const DUNGEON_ITEMS: StoreFields = {
 
 /**
  * The Sphere Tracker's store: each location's placement, each entrance, each
- * chart's island, each marked sector and hint marker taken off, and the seed's random starting items as one list. A
+ * chart's island, each marked sector and hint marker taken off, each entrance
+ * marked useless, and the seed's random starting items as one list. A
  * placement is its item and location - its id is only a handle.
  */
 const SPHERE: StoreFields = {
@@ -170,6 +171,7 @@ const SPHERE: StoreFields = {
     Object.entries(state.chartMappings).forEach(([chart, island]) => island && fields.set(`chart|${chart}`, island));
     state.highlightedSectors.forEach((sector) => fields.set(`sector|${locationKey(sector)}`, sector));
     state.unmarkedSectors.forEach((sector) => fields.set(`unmarked|${locationKey(sector)}`, sector));
+    state.uselessEntrances.forEach((entrance) => fields.set(`useless|${locationKey(entrance)}`, entrance));
     if (state.randomStartingItems.length) fields.set("startingItems", JSON.stringify([...state.randomStartingItems].sort()));
     Object.entries(state.requiredBossOverrides).forEach(([boss, required]) => fields.set(`boss|${boss}`, String(Boolean(required))));
     return fields;
@@ -214,6 +216,10 @@ const SPHERE: StoreFields = {
         case "unmarked":
           state.unmarkedSectors = state.unmarkedSectors.filter((sector) => locationKey(sector) !== name);
           if (value !== null) state.unmarkedSectors.push(value);
+          break;
+        case "useless":
+          state.uselessEntrances = state.uselessEntrances.filter((entrance) => locationKey(entrance) !== name);
+          if (value !== null) state.uselessEntrances.push(value);
           break;
         case "startingItems":
           state.randomStartingItems = value === null ? [] : (parseJson(value) as string[]);

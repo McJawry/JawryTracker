@@ -203,6 +203,13 @@ toggles it, and right-clicking it starts recording an item.
 - **Entrances** switches to the area's entrance list when entrances are shuffled. Click an
   entrance, then choose where it led. **×** forgets a recorded entrance, and **Filter** narrows
   long lists.
+  - **Right-click** an entrance, recorded or not, to mark it useless: it's crossed out and moves
+    to the bottom of the list. Right-click it again to bring it back. This is only a reminder, and
+    changes nothing about what the tracker thinks you can reach.
+  - When choosing where an entrance led, right-click the exit instead to record it and mark the
+    entrance useless in one go.
+  - With coupled entrances, both sides are marked. With decoupled entrances, only the one you
+    marked is.
 - **Chart: ?** sets which chart leads to the island, when [charts are randomized](#charts).
 - Ho Ho and Blue Chu markers for a sector are marked here, even on sectors with no locations.
 - Clicking **x Close**, pressing **Escape** on the keyboard or your mouse's back button goes back a step, then closes the list.
