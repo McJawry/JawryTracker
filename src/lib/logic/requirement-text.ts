@@ -17,6 +17,7 @@ import {
 } from "$lib/logic/entrances";
 import { getEntranceSourcePath, getLocationEntrancePath } from "$lib/logic/entrance-paths";
 import { data } from "$lib/state/data.svelte";
+import { settings } from "$lib/state/settings.svelte";
 import { ui } from "$lib/state/ui.svelte";
 import { sphere } from "$lib/state/sphere.svelte";
 import { getEffectiveItemStage } from "$lib/logic/starting-gear-items";
@@ -525,7 +526,9 @@ function renderRequirement(
  * covered: a dungeon recorded through the dungeon list, or a vanilla route.
  */
 function getEntrancePathSteps(location: string): string[] {
-  const steps = getLocationEntrancePath(location, ui.locationDropList?.areaName ?? "");
+  // A route from the area whose list is open is preferred, except in a vanilla
+  // list: that isn't where you'd go for these, so the shortest is.
+  const steps = getLocationEntrancePath(location, settings.vanillaLocationLists ? "" : (ui.locationDropList?.areaName ?? ""));
   if (steps.length) return steps;
   const chain = findEntranceRouteChainTo(getLocationWorldArea(location));
   if (chain.length) return chain;

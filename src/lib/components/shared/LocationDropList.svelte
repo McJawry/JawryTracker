@@ -13,7 +13,7 @@
   import { getAreaFromLocation } from "$lib/logic/data-loading";
   import {
     getAllListedLocations,
-    getAreaLocationChoices,
+    getListedAreaLocations,
     getLocationMarkedTitle,
     getLocationSphereLabel,
     isLocationAccessible,
@@ -163,7 +163,7 @@
   const showingEverything = $derived(targetKind === "all" || showingAllEntrances);
   const allLocations = $derived.by(() => {
     if (showingAllEntrances) return [];
-    return showingEverything ? getAllListedLocations() : getAreaLocationChoices(areaName, targetKind as "sector" | "area");
+    return showingEverything ? getAllListedLocations() : getListedAreaLocations(areaName, targetKind as "sector" | "area");
   });
   const entrances = $derived.by(() => {
     if (showingAllEntrances) return getAllListedEntrances();
@@ -188,7 +188,7 @@
     );
     if (!cell) return null;
     const hasEntrances = getCellEntrances(cell.areaName, cell.targetKind).length > 0;
-    if (!hasEntrances && !getAreaLocationChoices(cell.areaName, cell.targetKind).length) return null;
+    if (!hasEntrances && !getListedAreaLocations(cell.areaName, cell.targetKind).length) return null;
     return { ...cell, view: hasEntrances ? ("entrances" as const) : ("locations" as const) };
   });
   // Another area opened over this one leaves the last choice behind.

@@ -15,6 +15,7 @@
   import TrackingSummaryPanel from "./TrackingSummaryPanel.svelte";
   import LocationDropList from "$lib/components/shared/LocationDropList.svelte";
   import EntranceListToggle from "$lib/components/map/EntranceListToggle.svelte";
+  import LocationListToggle from "$lib/components/map/LocationListToggle.svelte";
   import PathMenu from "$lib/components/map/PathMenu.svelte";
   import ShowPathButton from "$lib/components/map/ShowPathButton.svelte";
   import { hasShuffledEntrances } from "$lib/logic/entrances";
@@ -72,6 +73,7 @@
     <MapToolbar />
     <EntranceListToggle />
     <ShowPathButton />
+    <LocationListToggle />
     <RaceViewSwitcher />
   </div>
 

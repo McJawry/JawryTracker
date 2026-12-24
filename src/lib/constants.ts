@@ -132,6 +132,11 @@ export interface Settings {
    * removes.
    */
   streamBackdrop: string;
+  /**
+   * Location lists, and the counts under the areas, go by where each location
+   * is without entrance randomizer rather than by the area that leads to it.
+   */
+  vanillaLocationLists: boolean;
   showHoHo: boolean;
   showBlueChu: boolean;
   /**
@@ -284,6 +289,7 @@ export const DEFAULT_SETTINGS: Settings = {
   pageBackground: "#f4f1e8",
   panelColor: "#fffdf7",
   streamBackdrop: "#00ff00",
+  vanillaLocationLists: false,
   showHoHo: true,
   showBlueChu: true,
   genericTriforceShards: false,

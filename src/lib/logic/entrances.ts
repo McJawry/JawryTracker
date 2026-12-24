@@ -327,6 +327,15 @@ function getLocationAreas(world: SphereWorld): Map<string, string> {
  * though reaching it means leaving Rito Aerie high up.
  */
 export function getLocationRegions(location: string): string[] {
+  return findLocationRegions(location, findEntranceRegions);
+}
+
+/** The heading a location is under with nothing shuffled, found or not. */
+export function getUsualLocationRegions(location: string): string[] {
+  return findLocationRegions(location, findUsualRegions);
+}
+
+function findLocationRegions(location: string, findRegions: (areaName: string) => string[]): string[] {
   const world = data.sphereWorld;
   if (!world?.areas) return [];
   const areaName = getLocationAreas(world).get(normalize(location));
@@ -336,7 +345,7 @@ export function getLocationRegions(location: string): string[] {
   const area = world.areas[normalize(areaName)];
   if (area?.dungeon) return [area.dungeon];
   if (area?.hintRegion) return [area.hintRegion];
-  return findEntranceRegions(areaName);
+  return findRegions(areaName);
 }
 
 /** True while a location has no known way in at all. */

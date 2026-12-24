@@ -11,7 +11,7 @@
   // purple when the pending location is one of its own. The real tracker's
   // right-click-clears-the-area is not implemented here, flagged to the user
   // as a deliberate divergence.
-  import { clearLocations, getAreaCount, getAreaLocationChoices } from "$lib/logic/locations";
+  import { clearLocations, getAreaCount, getAreaLocationChoices, getListedAreaLocations } from "$lib/logic/locations";
   import { getFoolishMarkName, toggleFoolishMark } from "$lib/logic/foolish-marks";
   import { streamLook } from "$lib/state/stream-look.svelte";
   import {
@@ -116,7 +116,7 @@
 
   const isPulsing = $derived(
     ui.pendingLocationForItemAssignment !== null &&
-      getAreaLocationChoices(areaName, targetKind).includes(ui.pendingLocationForItemAssignment)
+      getListedAreaLocations(areaName, targetKind).includes(ui.pendingLocationForItemAssignment)
   );
 
   function handleClick(event: MouseEvent) {
@@ -166,15 +166,14 @@
     // "open this area's list so I can pin the item to one location".
     if (ui.itemDrag) return;
     if ((event.target as HTMLElement).closest("button")) return;
-    const locations = getAreaLocationChoices(areaName, targetKind);
-    if (!locations.length) return;
     // In mark mode the area is marked foolish instead - a "no" line, which
-    // checks it off the same way.
+    // checks off what a hint means by the area, whatever its list shows.
     if (ui.markStartingMode) {
-      toggleFoolishMark("area", getFoolishMarkName(areaName, targetKind));
+      if (getAreaLocationChoices(areaName, targetKind).length) toggleFoolishMark("area", getFoolishMarkName(areaName, targetKind));
       return;
     }
-    clearLocations(locations, { withDependents: true });
+    const locations = getListedAreaLocations(areaName, targetKind);
+    if (locations.length) clearLocations(locations, { withDependents: true });
   }
 
 </script>

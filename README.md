@@ -87,6 +87,7 @@ The tracker is split into sections: **Control Panel**, **Main Tracker**, **Spher
 | **Mark sectors leading to a required boss** | Click sectors on the map to flag them with a marker. While you're marking, sectors where the seed's entrance settings can't put a required boss are shaded and can't be clicked. The marker spins once you can open the door on that sector, and settles once the boss behind it is found. Right-click the map to stop marking. In race mode with neither dungeon nor boss entrances shuffled, the markers place themselves once your path hints settle every required boss: by naming it, or by pointing into its dungeon. Until then (two hints name the same boss, say, or one names Ganondorf) none are placed. You can still take one off by clicking it. |
 | **Showing: Entrances / Exits** | Switches what the entrance lists show, when entrances are shuffled. **Exits** turns them around: every exit, and which entrance leads to it. See [Location lists](#location-lists). |
 | **Show path** | Opens a search over the map, when entrances are shuffled. Pick an entrance or exit to see the whole path you've recorded through it, step by step: what led there, and where it goes next. What you looked up is highlighted. **Go to** on a step opens the list it's in, entrances or exits depending on **Showing**. When a place can be reached or left another way you've recorded, that's listed too, and clicking it shows that path instead. |
+| **Locations: Entrance / Vanilla** | Switches which area locations are listed under, when entrances are shuffled. **Entrance** lists them under the area that leads to them, once you've recorded it. **Vanilla** lists them under their original area, as if entrances weren't shuffled. See [Location lists](#location-lists). |
 
 **Tracker settings (⚙️)**
 
@@ -202,6 +203,16 @@ toggles it, and right-clicking it starts recording an item.
 - The number left of a name is its **sphere**. **?** means it depends on an item you haven't
   placed, and **-** means the logic can't reach it.
 - **Clear All** marks the whole list checked.
+- With **Locations: Vanilla** picked above the map, each area lists the locations it has without
+  entrance randomizer, for finding one by where it normally is: Horseshoe Cave's chest is under
+  Horseshoe Island, whichever entrance leads there.
+  - Locations behind entrances you haven't recorded are listed too. Hover one for the entrances to
+    take, once you've found a way there.
+  - The counts on the map and right-clicking an area to clear it follow the lists, so no area's
+    total is a **?**.
+  - Hints, foolish areas and **Clear dead** still go by the area that leads to a location, and so
+    do the counts on a stream.
+  - The tracker remembers which one you picked.
 - **Entrances** switches to the area's entrance list when entrances are shuffled. Click an
   entrance, then choose where it led. **×** forgets a recorded entrance, and **Filter** narrows
   long lists.
