@@ -147,6 +147,8 @@ export function readChains() {
   };
   const isCrossed = (door: TrackerEntrance) => crossed.has(normalize(door.name)) || isEntranceUseless(door);
 
+  const hasChecksLeft = (key: string) => getAreaLocations(areas[key]).some((location) => remaining.has(normalize(location)));
+
   /** Whether everything a path comes out to is checked or crossed out. */
   const isDoneWith = (path: RecordedPath) => {
     // Nothing is lost by not coming out somewhere you can sail to.
@@ -154,14 +156,14 @@ export function readChains() {
     const place = getPlace(path.exit);
     // Hyrule early is a way to Ganondorf, whatever is left in the castle.
     if ([...place].some((key) => areas[key]?.hintRegion === "Hyrule")) return false;
-    if ([...place].some((key) => getAreaLocations(areas[key]).some((location) => remaining.has(normalize(location))))) return false;
+    if ([...place].some(hasChecksLeft)) return false;
     return doors.every(
       (door) =>
         !place.has(normalize(door.parent)) || isCrossed(door) || isSamePath(door, path) || isWayBackToSea(door, isSailable)
     );
   };
 
-  return { areas, doors, paths, cross, isCrossed, isSailable, leadsTo, isDoneWith };
+  return { areas, doors, paths, cross, isCrossed, isSailable, getPlace, leadsTo, hasChecksLeft, isDoneWith };
 }
 
 /** Coupled, the far end of another way in: back out to somewhere you can sail to. */

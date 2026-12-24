@@ -11,10 +11,10 @@ const { WWRSphereEngine } = await import("$lib/logic");
 const { BOSS_LOCATIONS } = await import("$lib/gameData");
 const { checked } = await import("$lib/state/checked.svelte");
 const { data } = await import("$lib/state/data.svelte");
-const { hints } = await import("$lib/state/hints.svelte");
+const { hints, hintsRevision } = await import("$lib/state/hints.svelte");
 const { sphere } = await import("$lib/state/sphere.svelte");
 const entrances = await import("./entrances");
-const { getLocationCheckedId } = await import("./locations");
+const { getLocationCheckedId, isLocationMarked } = await import("./locations");
 const { getDungeonLooks } = await import("./dead-locations");
 const { getFoolishEntrances, getFoolishMiscAreas, getFoolishSectors } = await import("./foolish-areas");
 
@@ -42,6 +42,7 @@ let line = 0;
 function hintFoolish(type: "barren" | "no", name: string) {
   const hint = type === "barren" ? { type, left: { name } } : { type, checks: [{ kind: "area", name }] };
   hints.push({ ...hint, lineNumber: (line += 1), needsReview: false } as unknown as (typeof hints)[number]);
+  hintsRevision.value += 1;
 }
 
 function record(source: string, exit: string) {
@@ -50,11 +51,17 @@ function record(source: string, exit: string) {
   entrances.connectEntrance(byName.get(source)!, byName.get(exit)!);
 }
 
-const beat = (boss: string) => (checked[getLocationCheckedId(BOSS_LOCATIONS[boss])] = true);
+const check = (location: string) => (checked[getLocationCheckedId(location)] = true);
+const beat = (boss: string) => check(BOSS_LOCATIONS[boss]);
 const sectors = () => [...getFoolishSectors()].sort();
 
-beforeEach(() => {
+function forgetHints() {
   hints.length = 0;
+  hintsRevision.value += 1;
+}
+
+beforeEach(() => {
+  forgetHints();
   Object.keys(checked).forEach((key) => delete checked[key]);
   sphere.entranceConnections = {};
   sphere.highlightedSectors = [];
@@ -125,6 +132,7 @@ const SHARK_CAVE_OUT = "Shark Island Cave -> Shark Island";
 const NEEDLE_CAVE = "Needle Rock Isle -> Needle Rock Cave";
 const NEEDLE_CAVE_OUT = "Needle Rock Cave -> Needle Rock Isle";
 const LEDGE = "Overlook Cave -> Overlook Island Upper Isles";
+const TO_OUTSET = "Outset Rose's House -> Outset Island";
 
 describe("with fewer path hints than required bosses", () => {
   beforeEach(() => {
@@ -138,7 +146,7 @@ describe("with fewer path hints than required bosses", () => {
     // Into another cave, with its own way out still to be tried.
     record(SHARK_CAVE, NEEDLE_CAVE);
     expect(sectors()).toEqual([]);
-    record(NEEDLE_CAVE_OUT, "Outset Rose's House -> Outset Island");
+    record(NEEDLE_CAVE_OUT, TO_OUTSET);
     expect(sectors()).toEqual(["Shark Island"]);
   });
 
@@ -149,7 +157,7 @@ describe("with fewer path hints than required bosses", () => {
 
   it("a boss found there has to be beaten, unless it is known not to be required", () => {
     record(SHARK_CAVE, "DRC Boss Door Room Across Lava -> Gohma Battle Arena");
-    record("Gohma Battle Arena -> DRC Boss Door Room Across Lava", "Outset Rose's House -> Outset Island");
+    record("Gohma Battle Arena -> DRC Boss Door Room Across Lava", TO_OUTSET);
     expect(sectors()).toEqual([]);
     beat("Gohma");
     expect(sectors()).toEqual(["Shark Island"]);
@@ -164,30 +172,69 @@ describe("with fewer path hints than required bosses", () => {
   });
 });
 
-describe("a foolish sector that leads to a spot you can't sail to", () => {
-  it("isn't crossed out while there is something left there", () => {
+describe("spots you can't sail to, which a foolish hint says nothing about", () => {
+  const LEDGE_CAVE = "Overlook Island Upper Isles -> Overlook Cave";
+  const CHU = "Overlook Island - Blue Chu Chu";
+  beforeEach(() => {
     setSeed("Race Mode", true, FULL);
     hintFoolish("no", "Shark Island");
-    expect(sectors()).toEqual(["Shark Island"]);
-    record(SHARK_CAVE, LEDGE);
+  });
+
+  it("keep a sector uncrossed while an entrance behind it could still lead to one", () => {
     expect(sectors()).toEqual([]);
-    sphere.uselessEntrances = entrances
-      .getShuffledEntrances()
-      .filter((door) => door.parent === "Overlook Island Upper Isles")
-      .map((door) => door.name);
-    const there = Object.values(world.areas)
-      .filter((area) => area.island === "Overlook Island")
-      .flatMap((area) => (area.locations as Array<{ name: string }>).map(({ name }) => name));
-    there.forEach((name) => (checked[getLocationCheckedId(name)] = true));
+    record(SHARK_CAVE, NEEDLE_CAVE);
+    expect(sectors()).toEqual([]);
+    record(NEEDLE_CAVE_OUT, TO_OUTSET);
     expect(sectors()).toEqual(["Shark Island"]);
   });
 
-  it("is crossed out when that island is foolish too", () => {
-    setSeed("Race Mode", true, FULL);
-    hintFoolish("no", "Shark Island");
+  it("no longer do once there are none left to find", () => {
+    // Everything done on every such spot, and the ways into Hyrule taken.
+    const spots = Object.values(world.areas).filter((area) => area.island && area.island !== area.name);
+    const names = new Set(spots.map((area) => area.name));
+    const doors = entrances.getShuffledEntrances();
+    sphere.uselessEntrances = doors.filter((door) => names.has(door.parent)).map((door) => door.name);
+    const intoHyrule = doors.filter((door) => world.areas[WWRSphereEngine.normalize(door.connected)]?.hintRegion === "Hyrule");
+    const sources = doors.filter((door) => door.parent === "Windfall Island");
+    intoHyrule.forEach((exit, index) => record(sources[index].name, exit.name));
+    expect(sectors()).toEqual([]);
+    spots.flatMap((area) => area.locations as Array<{ name: string }>).forEach(({ name }) => check(name));
+    expect(sectors()).toEqual(["Shark Island"]);
+  });
+
+  it("keep it uncrossed until what is there, and behind the entrances there, is done", () => {
+    record(SHARK_CAVE, LEDGE);
+    expect(sectors()).toEqual([]);
+    check(CHU);
+    expect(sectors()).toEqual([]);
+    // Behind the cave entrance is Overlook's, not Shark Island's.
+    record(LEDGE_CAVE, NEEDLE_CAVE);
+    expect(sectors()).toEqual([]);
+    record(NEEDLE_CAVE_OUT, TO_OUTSET);
+    expect(sectors()).toEqual([]);
+    check("Needle Rock Isle - Cave Chest");
+    expect(sectors()).toEqual(["Shark Island"]);
+  });
+
+  it("only count for the entrances there on an island that is foolish too", () => {
     hintFoolish("no", "Overlook Island");
     record(SHARK_CAVE, LEDGE);
+    expect(sectors()).toEqual([]);
+    record(LEDGE_CAVE, TO_OUTSET);
     expect(sectors()).toEqual(["Overlook Island", "Shark Island"]);
+  });
+
+  it("can be on foot from a room an entrance could lead to", () => {
+    setSeed("Race Mode", false);
+    expect(sectors()).toEqual(["Shark Island"]);
+    // Coupled, a cave only leads to rooms - but Cliff Plateau's has a way up to
+    // its highest isle, and the Savage Labyrinth's floors let you out at its headstone.
+    setSeed("Race Mode", true, { randomize_cave_entrances: "Caves and Fairies", mix_caves: true });
+    expect(sectors()).toEqual([]);
+    record(NEEDLE_CAVE, "Cliff Plateau Isles -> Cliff Plateau Cave");
+    expect(sectors()).toEqual([]);
+    record("Star Island -> Star Island Cave", "Outset Near Savage Headstone -> Outset Savage Labyrinth");
+    expect(sectors()).toEqual(["Shark Island"]);
   });
 });
 
@@ -195,34 +242,77 @@ describe("entrances of crossed-out areas", () => {
   beforeEach(() => {
     setSeed("Race Mode", true, FULL);
     hintFoolish("no", "Shark Island");
+    record(SHARK_CAVE, NEEDLE_CAVE);
   });
 
-  it("are crossed out, with the ones in the rooms behind them, for as long as the hint is there", () => {
-    expect([...getFoolishEntrances()]).toEqual([SHARK_CAVE]);
-    record(SHARK_CAVE, NEEDLE_CAVE);
+  it("are crossed out, with the ones in the rooms behind them, for as long as the area is", () => {
+    expect(getFoolishEntrances().size).toBe(0);
+    record(NEEDLE_CAVE_OUT, TO_OUTSET);
     expect([...getFoolishEntrances()].sort()).toEqual([NEEDLE_CAVE_OUT, SHARK_CAVE]);
     expect(sphere.uselessEntrances).toEqual([]);
-    hints.length = 0;
+    forgetHints();
     expect(getFoolishEntrances().size).toBe(0);
   });
 
   it("take along the paths that only lead there", () => {
-    // Outset to a cave, and from the cave to Shark Island.
-    record("Outset Island -> Outset Rose's House", NEEDLE_CAVE);
-    record(NEEDLE_CAVE_OUT, SHARK_CAVE_OUT);
-    const crossed = getFoolishEntrances();
-    expect(crossed.has(NEEDLE_CAVE_OUT)).toBe(true);
+    record(NEEDLE_CAVE_OUT, TO_OUTSET);
+    // Windfall to another cave, and from that cave to Shark Island.
+    record("Windfall Island -> Windfall Jail", "Outset Island -> Outset Under Link's House");
+    record("Outset Under Link's House -> Outset Island", SHARK_CAVE_OUT);
+    expect(getFoolishEntrances().has("Outset Under Link's House -> Outset Island")).toBe(true);
     // The cave has a check left in it, so going there still has a point.
-    expect(crossed.has("Outset Island -> Outset Rose's House")).toBe(false);
-    checked[getLocationCheckedId("Needle Rock Isle - Cave Chest")] = true;
-    expect(getFoolishEntrances().has("Outset Island -> Outset Rose's House")).toBe(true);
-    expect(getFoolishEntrances().has(NEEDLE_CAVE)).toBe(false);
+    expect(getFoolishEntrances().has("Windfall Island -> Windfall Jail")).toBe(false);
+    check("Outset Island - Under Link's House");
+    expect(getFoolishEntrances().has("Windfall Island -> Windfall Jail")).toBe(true);
+    // It is still worth finding another way into.
+    expect(getFoolishEntrances().has("Outset Island -> Outset Under Link's House")).toBe(false);
   });
 
   it("stay as they are while the sector is marked as leading to a boss", () => {
+    record(NEEDLE_CAVE_OUT, TO_OUTSET);
     sphere.highlightedSectors = ["Shark Island"];
-    record("Outset Island -> Outset Rose's House", SHARK_CAVE_OUT);
     expect(getFoolishEntrances().size).toBe(0);
+  });
+});
+
+describe("locations found behind a foolish area", () => {
+  const CAVE_CHEST = "Needle Rock Isle - Cave Chest";
+  const INTO_DRC = "Dragon Roost Pond Past Statues -> DRC First Room";
+  const inDrc = () => data.locations.filter((name) => name.startsWith("Dragon Roost Cavern - ") && name !== BOSS_LOCATIONS.Gohma);
+
+  beforeEach(() => {
+    setSeed("Race Mode", true, FULL);
+    hintFoolish("no", "Shark Island");
+  });
+
+  it("are checked off as they turn up, through rooms and dungeons, until the line is gone", () => {
+    expect(isLocationMarked(CAVE_CHEST)).toBe(false);
+    record(SHARK_CAVE, NEEDLE_CAVE);
+    expect(isLocationMarked(CAVE_CHEST)).toBe(true);
+    expect(inDrc().some(isLocationMarked)).toBe(false);
+    record(NEEDLE_CAVE_OUT, INTO_DRC);
+    expect(inDrc().length).toBeGreaterThan(5);
+    expect(inDrc().filter((name) => !isLocationMarked(name))).toEqual([]);
+    forgetHints();
+    expect([CAVE_CHEST, ...inDrc()].some(isLocationMarked)).toBe(false);
+  });
+
+  it("leave a boss to be beaten", () => {
+    record(SHARK_CAVE, "DRC Boss Door Room Across Lava -> Gohma Battle Arena");
+    expect(isLocationMarked(BOSS_LOCATIONS.Gohma)).toBe(false);
+  });
+
+  it("stop at another island, and what is behind the entrances there", () => {
+    record(SHARK_CAVE, LEDGE);
+    record("Overlook Island Upper Isles -> Overlook Cave", NEEDLE_CAVE);
+    expect(isLocationMarked("Overlook Island - Blue Chu Chu")).toBe(false);
+    expect(isLocationMarked(CAVE_CHEST)).toBe(false);
+  });
+
+  it("don't include the island's own dungeon with no entrances shuffled", () => {
+    setSeed("Race Mode", false);
+    hintFoolish("no", "Dragon Roost Island");
+    expect(inDrc().some(isLocationMarked)).toBe(false);
   });
 });
 

@@ -185,8 +185,11 @@ The map shows all 49 sectors of the Great Sea.
   Nothing useful is there or behind its entrances, so there's no point in going back in when
   another entrance brings you out there. These foolish sectors aren't crossed out:
   - One marked as leading to a required boss, or known to, until that boss is beaten.
-  - One with an entrance that turned out to lead to a part of another area you can't sail to, like
-    the top of Overlook Island, until nothing is left to do there. The hint doesn't cover it.
+  - One with an entrance, in it or in a room behind it, that leads or could still lead to a part of
+    another area you can't sail to, like the top of Overlook Island. The hint says nothing about
+    what's there, or behind the entrances there. With entrances fully mixed and decoupled, that
+    keeps most foolish sectors uncrossed until you've explored them, or marked what's left useless.
+    It ends early if there's nothing left to do on any such spot that hasn't been found yet.
   - Any of them, in race mode, when the seed has fewer path hints than required bosses. A boss
     nothing hints at could be behind any of them, so one is only crossed out once every entrance
     in it and behind it is explored or marked useless, and nothing useful turned up.
@@ -364,7 +367,7 @@ closest item, area, location or boss, so short forms work.
 | `hookshot at needle rock` | **Item hint**: the Hookshot is somewhere in an area. `in` and `on` work too. |
 | `bombs in windfall jail maze chest` | **Location hint**: when the text matches a single location, the hint points at that location. |
 | `sword r at headstone` | Item hint marked **required**. Add `r`, `p` or `n` after the item for *required*, *possibly required* or *not required*. |
-| `no ganon maze` | Marks an area or a single location as **foolish**, and checks it off without visiting it. Several areas can be named at once, and the line shows in red. **KorL+Starting** mode writes these lines for you (see [Toolbar](#toolbar)). It doesn't show in the Hint Panel, unless the tracker can't tell what it names: then it shows under **Review**. In race mode, a line naming a dungeon leaves its boss unchecked, since a required dungeon's boss still has to be beaten. **Clear dead** checks off the bosses race mode leaves out, and treats the line as foolish (see [Clear dead](#clear-dead)). |
+| `no ganon maze` | Marks an area or a single location as **foolish**, and checks it off without visiting it. Several areas can be named at once, and the line shows in red. With entrances shuffled, it also checks off what you find behind the area's entrances as you record them, dungeons included, up to where they come out on another island. **KorL+Starting** mode writes these lines for you (see [Toolbar](#toolbar)). It doesn't show in the Hint Panel, unless the tracker can't tell what it names: then it shows under **Review**. In race mode, a line naming a dungeon leaves its boss unchecked, since a required dungeon's boss still has to be beaten. **Clear dead** checks off the bosses race mode leaves out, and treats the line as foolish (see [Clear dead](#clear-dead)). |
 
 Common abbreviations work for areas, for example **FF**, **DRI**, **DRC**, **FW**, **FH**,
 **GT**, **NFI** and **SFI**, and for bosses, for example **KD**. Small and big keys can be written

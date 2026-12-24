@@ -10,24 +10,29 @@
 //   sector are trusted to say where those are. With fewer, one can be behind any
 //   foolish area, so none is crossed out until everything behind it is explored.
 // - Another area, where one of its entrances comes out at a part of it you can't
-//   sail to, with something left to do. The hint says nothing about that.
+//   sail to, with something left to do. The randomizer counts what's there, and
+//   behind the entrances there, as the other area's, so the hint says nothing
+//   about it. A foolish area is only crossed out once none of the entrances in
+//   it and behind it leads to such a spot, or still could.
 //
 // All of it is worked out from the hints as they are, never stored: take a hint
 // back, and what it crossed out is back too.
 import { WWRSphereEngine } from "$lib/logic";
 import { BOSS_LOCATIONS, DUNGEON_REQUIRED_BOSSES, REQUIRED_BOSS_OPTION_KEYS, TRACKED_AREAS } from "$lib/gameData";
 import { getMarkedSectors } from "$lib/logic/boss-markers";
-import { getBossRequirements, getFoolishAreaNames, getRequiredBossCount } from "$lib/logic/dead-locations";
+import { getBossRequirements, getFoolishAreaNames, getRequiredBossCount, isRaceMode } from "$lib/logic/dead-locations";
 import {
   getCoupledEdge,
   getEntranceConnection,
   getEntranceName,
+  getOwnRegion,
   getSectorAreaName,
+  getTargetEntrances,
   isEntranceUseless,
   type TrackerEntrance
 } from "$lib/logic/entrances";
 import { isLocationMarked } from "$lib/logic/locations";
-import { isSamePath, type RecordedPath } from "$lib/logic/recorded-paths";
+import { isOwnDoor, isSamePath, type RecordedPath } from "$lib/logic/recorded-paths";
 import { readChains } from "$lib/logic/useless-chains";
 import { data } from "$lib/state/data.svelte";
 
@@ -39,20 +44,35 @@ type Chains = NonNullable<ReturnType<typeof readChains>>;
 interface FoolishArea {
   /** Its cell: a sector, or an area on the row under the map. */
   name: string;
-  isSector: boolean;
+  kind: "sector" | "misc" | "dungeon";
   /** Every place the hint covers, the area's own included. */
   places: Set<string>;
   doors: TrackerEntrance[];
+  /** What a place counts as instead, going by its key - empty for a room that counts as wherever it's entered from. */
+  regionOf: (key: string) => string;
 }
 
 /** The sectors to cross out on the map. */
 export function getFoolishSectors(): Set<string> {
-  return new Set(findCrossedOutAreas().areas.filter((area) => area.isSector).map((area) => area.name));
+  return getCrossedOutCells("sector");
 }
 
-/** The areas to cross out on the row under the map, dungeons aside - see getDungeonLooks for those. */
+/** The areas to cross out on the row under the map, dungeons aside. */
 export function getFoolishMiscAreas(): Set<string> {
-  return new Set(findCrossedOutAreas().areas.filter((area) => !area.isSector).map((area) => area.name));
+  return getCrossedOutCells("misc");
+}
+
+/**
+ * The dungeons to cross out, hinted foolish by name or by the island they are
+ * entered from. None in race mode: a dungeon it leaves out holds nothing that
+ * could be foolish, so one that is has a required boss to beat.
+ */
+export function getFoolishDungeons(): Set<string> {
+  return isRaceMode() ? new Set() : getCrossedOutCells("dungeon");
+}
+
+function getCrossedOutCells(kind: FoolishArea["kind"]): Set<string> {
+  return new Set(findCrossedOutAreas().areas.filter((area) => area.kind === kind).map((area) => area.name));
 }
 
 /**
@@ -107,31 +127,36 @@ function findCrossedOutAreas(): { areas: FoolishArea[]; chains: Chains | null } 
   const named = new Set(getFoolishAreaNames().map(normalize));
   const chains = named.size ? readChains() : null;
   if (!chains) return { areas: [], chains: null };
+  const isNamed = (area: (typeof TRACKED_AREAS)[number]) =>
+    [area.name, ...area.matchNames].some((name) => named.has(normalize(name)));
 
-  const foolish = [
-    ...data.sectors
-      .filter((sector) => named.has(normalize(getSectorAreaName(sector))))
-      .map((sector) => readFoolishArea(chains, sector, [getSectorAreaName(sector)], true)),
-    ...TRACKED_AREAS.filter(
-      (area) =>
-        !(area.name in DUNGEON_REQUIRED_BOSSES) &&
-        // The seed ends there, so upstream never hints it foolish.
-        area.name !== "Ganon's Tower" &&
-        [area.name, ...area.matchNames].some((name) => named.has(normalize(name)))
-    ).map((area) => readFoolishArea(chains, area.name, [area.name, ...area.matchNames], false))
-  ];
+  const sectors = data.sectors
+    .filter((sector) => named.has(normalize(getSectorAreaName(sector))))
+    .map((sector) => readFoolishArea(chains, sector, "sector", [getSectorAreaName(sector)]));
+  const misc = TRACKED_AREAS.filter(
+    // The seed ends in Ganon's Tower, so upstream never hints it foolish.
+    (area) => !(area.name in DUNGEON_REQUIRED_BOSSES) && area.name !== "Ganon's Tower" && isNamed(area)
+  ).map((area) => readFoolishArea(chains, area.name, "misc", [area.name, ...area.matchNames]));
+  const starts = data.sphereWorld?.dungeonStarts ?? {};
+  const dungeons = isRaceMode()
+    ? []
+    : TRACKED_AREAS.filter((area) => area.name in DUNGEON_REQUIRED_BOSSES).flatMap((area) => {
+        const start = normalize(starts[normalize(area.name)] ?? "");
+        const fromIsland = sectors.some((sector) => sector.places.has(start));
+        return fromIsland || isNamed(area) ? [readFoolishArea(chains, area.name, "dungeon", [area.name], fromIsland)] : [];
+      });
 
   const requirements = getBossRequirements();
   const marked = new Set(getMarkedSectors());
   const isBeaten = (boss: string) => isLocationMarked(BOSS_LOCATIONS[boss] ?? "");
   const canTrustHints = (Number(data.sphereOptions.path_hints) || 0) >= getRequiredBossCount();
 
-  const withoutBoss = foolish.filter((area) => {
+  const withoutBoss = [...sectors, ...misc, ...dungeons].filter((area) => {
     const bosses = Object.keys(REQUIRED_BOSS_OPTION_KEYS).filter((boss) => area.places.has(normalize(`${boss} Battle Arena`)));
     const required = bosses.filter((boss) => requirements[boss] === "required");
     if (!required.every(isBeaten)) return false;
     // The marker is answered by a boss found there, and beaten.
-    if (area.isSector && marked.has(area.name) && !required.length) return false;
+    if (area.kind === "sector" && marked.has(area.name) && !required.length) return false;
     if (canTrustHints) return true;
     return (
       bosses.every((boss) => requirements[boss] === "unrequired" || isBeaten(boss)) &&
@@ -141,37 +166,80 @@ function findCrossedOutAreas(): { areas: FoolishArea[]; chains: Chains | null } 
 
   // Coming out in one of these is no use either.
   const covered = new Set(withoutBoss.flatMap((area) => [...area.places]));
-  const areas = withoutBoss.filter((area) => {
-    const doors = new Set(area.doors.map((door) => door.name));
-    return !chains.paths.some((path) => {
-      if (!doors.has(path.source.name)) return false;
-      const into = normalize(path.exit.connected);
-      return covered.has(into) ? !area.places.has(into) && isWayIntoHyrule(chains, path) : !chains.isDoneWith(path);
-    });
-  });
-  return { areas, chains };
+  return { areas: withoutBoss.filter((area) => !canLeadPastHint(chains, area, covered)), chains };
+}
+
+/**
+ * Whether an entrance in a foolish area, or behind it, leads somewhere the hint
+ * says nothing about with something left to do, or still could. One marked
+ * useless by hand is taken at its word.
+ */
+function canLeadPastHint(chains: Chains, area: FoolishArea, covered: Set<string>): boolean {
+  const { areas } = chains;
+  const decoupled = Boolean(data.sphereOptions.decouple_entrances);
+  const doorsIn = getDoorsByPlace(chains);
+  const exitOf = new Map(chains.paths.map(({ source, exit }) => [source.name, exit]));
+
+  const seen = new Set<string>();
+  const pending = area.doors.map((door) => ({ door, hinted: true }));
+  while (pending.length) {
+    const { door, hinted } = pending.pop()!;
+    if (isEntranceUseless(door)) continue;
+    const recorded = exitOf.get(door.name);
+    // Coupled, a way back out is recorded with the way in.
+    if (!recorded && getEntranceConnection(door)) continue;
+    // Past the hint, an entrance that isn't explored can lead to anything.
+    if (!recorded && !hinted) return true;
+
+    for (const exit of recorded ? [recorded] : getTargetEntrances(door)) {
+      const visit = `${hinted}|${exit.name}`;
+      if (seen.has(visit)) continue;
+      seen.add(visit);
+      // Nothing is gained by coming out somewhere you can sail to.
+      if (chains.isSailable(exit.connected)) continue;
+
+      const into = normalize(exit.connected);
+      const stillHinted = covered.has(into) || (hinted && !area.regionOf(into));
+      for (const key of chains.getPlace(exit)) {
+        // Hyrule early is a way to Ganondorf, whatever else is there.
+        if (areas[key]?.hintRegion === "Hyrule" && !area.places.has(key)) return true;
+        const isHinted = covered.has(key) || (stillHinted && !area.regionOf(key));
+        if (!isHinted && chains.hasChecksLeft(key)) return true;
+        (doorsIn.get(key) ?? [])
+          .filter((next) => decoupled || !isOwnDoor(exit, next))
+          .forEach((next) => pending.push({ door: next, hinted: isHinted }));
+      }
+    }
+  }
+  return false;
 }
 
 /**
  * Everything behind an area: on through its entrances as recorded, and any
- * rooms and dungeons past them, up to another island or named region - the
- * randomizer's Area::findIslands walked forwards.
+ * rooms past them, up to where the randomizer stops counting it as the area's.
+ * For an island that's another island or named region, with the dungeons entered
+ * from it included (Area::findIslands, walked forwards). For anything else a
+ * dungeon ends it too (Area::findHintRegions) - unless the dungeon is one that's
+ * foolish for the island it is on.
  */
-function readFoolishArea(chains: Chains, name: string, regionNames: string[], isSector: boolean): FoolishArea {
+function readFoolishArea(
+  chains: Chains,
+  name: string,
+  kind: FoolishArea["kind"],
+  regionNames: string[],
+  throughDungeons = kind === "sector"
+): FoolishArea {
   const { areas } = chains;
   const regions = new Set(regionNames.map(normalize));
   // Upstream counts Hyrule as part of the sector it is entered from.
   if (regions.has(normalize("Tower of the Gods Sector"))) regions.add(normalize("Hyrule"));
 
-  const doorsIn = new Map<string, TrackerEntrance[]>();
-  chains.doors.forEach((door) => {
-    const parent = normalize(door.parent);
-    doorsIn.set(parent, [...(doorsIn.get(parent) ?? []), door]);
-  });
+  const doorsIn = getDoorsByPlace(chains);
   const shuffled = new Set(chains.doors.map((door) => normalize(door.name)));
-  const regionOf = (key: string) => normalize(areas[key]?.hintRegion || areas[key]?.island || "");
+  const regionOf = (key: string) =>
+    normalize(throughDungeons ? areas[key]?.hintRegion || areas[key]?.island || "" : getOwnRegion(areas[key]));
 
-  const places = new Set(Object.keys(areas).filter((key) => regions.has(regionOf(key))));
+  const places = new Set(Object.keys(areas).filter((key) => regions.has(normalize(getOwnRegion(areas[key])))));
   const doors: TrackerEntrance[] = [];
   const goTo = (area: string) => {
     const key = normalize(area);
@@ -188,5 +256,16 @@ function readFoolishArea(chains: Chains, name: string, regionNames: string[], is
       goTo(getEntranceConnection(door));
     });
   });
-  return { name, isSector, places, doors };
+  return { name, kind, places, doors, regionOf };
+}
+
+function getDoorsByPlace(chains: Chains): Map<string, TrackerEntrance[]> {
+  const doorsIn = new Map<string, TrackerEntrance[]>();
+  chains.doors.forEach((door) => {
+    const parent = normalize(door.parent);
+    const doors = doorsIn.get(parent);
+    if (doors) doors.push(door);
+    else doorsIn.set(parent, [door]);
+  });
+  return doorsIn;
 }

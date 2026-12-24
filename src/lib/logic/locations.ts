@@ -8,12 +8,14 @@ import { WWRSphereEngine } from "$lib/logic";
 import { BOSS_LOCATIONS, TRACKED_AREAS, LOCATION_ORDER_OVERRIDES } from "$lib/gameData";
 import { getAreaFromLocation, unique } from "$lib/logic/data-loading";
 import {
+  findEntranceIslands,
   getEntranceConnection,
   getEntrancesForArea,
   getLocationRegions,
   getOwnRegion,
   getSectorAreaName,
   getLocationWorldArea,
+  getShuffledEntrances,
   getUsualLocationRegions,
   isEntranceConnected,
   isLocationAreaDiscovered
@@ -130,9 +132,10 @@ function getNoteKeptBossLocations(raceMode: boolean): Set<string> {
  * Worked out from the lines each time they change rather than written into
  * the checked state, so deleting the line unchecks them again - and so they
  * can be told apart from a check made by hand. An area's checks are the ones
- * its list on the map shows, which can grow as entrances are recorded, so the
- * recorded entrances are part of what this is kept against. A line naming a
- * boss's location itself checks it off.
+ * its list on the map shows and any in dungeons found behind its entrances,
+ * which can grow as entrances are recorded, so the recorded entrances are part
+ * of what this is kept against. A line naming a boss's location itself checks
+ * it off.
  */
 export function getNoteCheckedLocationKeys(): Set<string> {
   const revision = hintsRevision.value;
@@ -153,7 +156,11 @@ export function getNoteCheckedLocationKeys(): Set<string> {
         keys.add(normalize(check.name));
         return;
       }
-      getSphereHintAreaLocations(check.name)
+      // Shuffled, a dungeon is found behind an island's entrances like any
+      // other room there. Unshuffled, it is its own place to rule out: Clear
+      // dead does, but its keys may be worth going in for.
+      const inside = getShuffledEntrances().length ? getFoolishAreaLocations(check.name) : getSphereHintAreaLocations(check.name);
+      inside
         .map(normalize)
         .filter((key) => !kept.has(key))
         .forEach((key) => keys.add(key));
@@ -292,6 +299,28 @@ export function getSphereHintAreaLocations(areaName: string): string[] {
   const isTrackedArea = TRACKED_AREAS.some((area) => normalize(area.name) === normalize(areaName));
   const isSector = !isTrackedArea && data.sectors.some((sector) => normalize(sector) === normalize(areaName));
   return getAreaLocationChoices(areaName, isSector ? "sector" : "area");
+}
+
+/**
+ * What a foolish hint for an area covers: the locations it leads to, and for an
+ * island the ones in dungeons entered from it too, which the randomizer counts
+ * as the island's. It stops where the entrances come out on another island.
+ */
+export function getFoolishAreaLocations(areaName: string): string[] {
+  const found = getSphereHintAreaLocations(areaName);
+  const island = getNamedIsland(areaName);
+  if (!island) return found;
+  const fromIsland = getAvailableLocations().filter((location) =>
+    findEntranceIslands(getLocationWorldArea(location)).some((name) => normalize(name) === normalize(island))
+  );
+  return unique([...found, ...fromIsland]);
+}
+
+/** The island an area's name stands for, if it's one - a dungeon's name is the dungeon. */
+function getNamedIsland(areaName: string): string {
+  if (TRACKED_AREAS.some((area) => normalize(area.name) === normalize(areaName))) return "";
+  const area = data.sphereWorld?.areas?.[normalize(getSectorAreaName(areaName))];
+  return area?.island && normalize(area.island) === normalize(area.name) ? area.island : "";
 }
 
 /**

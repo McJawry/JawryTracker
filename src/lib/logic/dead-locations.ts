@@ -30,12 +30,17 @@ import { getMarkedRequiredBosses } from "$lib/logic/entrance-paths";
 import {
   findEntranceIslands,
   getLocationRegions,
-  getLocationWorldArea,
-  getSectorAreaName,
   getShuffledEntrances,
   isEntranceConnected
 } from "$lib/logic/entrances";
-import { getAvailableLocations, getLocationCheckedId, getSphereHintAreaLocations, isLocationMarked } from "$lib/logic/locations";
+import { getFoolishDungeons } from "$lib/logic/foolish-areas";
+import {
+  getAvailableLocations,
+  getFoolishAreaLocations,
+  getLocationCheckedId,
+  getSphereHintAreaLocations,
+  isLocationMarked
+} from "$lib/logic/locations";
 import {
   getMaximalSphereLogicInventory,
   getSphereInventoryItemKey,
@@ -245,7 +250,7 @@ export function getRequiredBossCount(): number {
   return isRaceMode() ? data.requiredBosses.size || Number(data.sphereOptions.num_required_dungeons) || 0 : 0;
 }
 
-function isRaceMode(): boolean {
+export function isRaceMode(): boolean {
   return normalize(String(data.sphereOptions?.progression_dungeons ?? "")) === "race mode";
 }
 
@@ -308,23 +313,6 @@ function decideRequirements(): {
   return { bosses: bossRequirements, dungeons: dungeonRequirements };
 }
 
-/** The island a foolish hint names, if it names one - a dungeon's name is the dungeon. */
-function getFoolishIsland(areaName: string): string {
-  if (TRACKED_AREAS.some((area) => normalize(area.name) === normalize(areaName))) return "";
-  const area = data.sphereWorld?.areas?.[normalize(getSectorAreaName(areaName))];
-  return area?.island && normalize(area.island) === normalize(area.name) ? area.island : "";
-}
-
-function getFoolishLocations(areaName: string): string[] {
-  const found = getSphereHintAreaLocations(areaName);
-  const island = getFoolishIsland(areaName);
-  if (!island) return found;
-  const fromIsland = getAvailableLocations().filter((location) =>
-    findEntranceIslands(getLocationWorldArea(location)).some((name) => normalize(name) === normalize(island))
-  );
-  return [...found, ...fromIsland];
-}
-
 /** The letters and rewards elsewhere that hang on these checks. */
 function withOutsideDependents(locations: string[]): string[] {
   const pool = new Map(getAvailableLocations().map((location) => [normalize(location), location]));
@@ -355,25 +343,6 @@ export function getFoolishAreaNames(): string[] {
         .forEach((check) => named.set(normalize(check.name), check.name));
     });
   return [...named.values()];
-}
-
-/**
- * The dungeons hinted foolish, by name or by the island they are entered from.
- * None in race mode: a dungeon it leaves out holds nothing that could be
- * foolish, so one that is has a required boss to beat.
- */
-function getFoolishDungeons(): Set<string> {
-  if (isRaceMode()) return new Set();
-  const named = new Set(getFoolishAreaNames().map(normalize));
-  if (!named.size) return new Set();
-  const starts = data.sphereWorld?.dungeonStarts ?? {};
-  return new Set(
-    Object.keys(DUNGEON_REQUIRED_BOSSES).filter(
-      (dungeon) =>
-        named.has(normalize(dungeon)) ||
-        findEntranceIslands(starts[normalize(dungeon)] ?? "").some((island) => named.has(normalize(island)))
-    )
-  );
 }
 
 /** The single locations a "no" line names: ones that hold nothing the seed needs. */
@@ -518,13 +487,14 @@ export function findDeadLocations(): DeadLocationReport {
     else notes.push(dungeonRule.note);
   }
 
-  // A "no" line's own area is checked off by the line itself; what this adds
-  // is the rest of what foolish means - a dungeon entered from a foolish
-  // island, and the letters elsewhere that hang on the area's checks.
+  // A "no" line's area is checked off by the line itself; what this adds is
+  // the letters elsewhere that hang on the area's checks, a dungeon standing on
+  // the island in a seed that shuffles no entrances, and all of it for a
+  // "foolish" line, which checks nothing off.
   const foolishAreas = getFoolishAreaNames();
   const foolish = new Set(getFoolishLocationNames().map(normalize));
   foolishAreas.forEach((area) => {
-    const inside = getFoolishLocations(area);
+    const inside = getFoolishAreaLocations(area);
     inside.forEach((location) => foolish.add(normalize(location)));
     rules.push({ label: `Foolish: ${area}`, locations: withOutsideDependents(inside) });
   });
