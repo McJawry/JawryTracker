@@ -27,6 +27,7 @@
     getEntranceSourceLabel,
     getAllListedEntrances,
     getEntrancesForArea,
+    getExitAreaCell,
     getSectorAreaName,
     getTargetEntrances,
     isEntranceConnected,
@@ -55,7 +56,7 @@
   import { sphere } from "$lib/state/sphere.svelte";
   import { getStaticSectorIcons } from "$lib/logic/map-icons";
   import MapIcon from "$lib/components/map/MapIcon.svelte";
-  import { ui } from "$lib/state/ui.svelte";
+  import { openLocationDropList, ui } from "$lib/state/ui.svelte";
   import { onDestroy } from "svelte";
   import { dropDraggedItemOnLocation } from "$lib/logic/item-drag";
   import {
@@ -96,6 +97,9 @@
   let view = $state<DropListView>("locations");
   let filter = $state("");
   let selectedEntrance = $state<TrackerEntrance | null>(null);
+  /** The entrance whose exit was just chosen, until the list moves on. */
+  let justRecorded = $state<TrackerEntrance | null>(null);
+  let entranceColumn = $state<HTMLElement | null>(null);
 
   // The whole-game entrance list has no location half to open on.
   $effect(() => {
@@ -121,10 +125,27 @@
   const entrances = $derived.by(() => {
     if (showingAllEntrances) return getAllListedEntrances();
     if (showingEverything) return [];
-    // A sector asks its island, not the dungeon that shares its name: the
-    // Forsaken Fortress sector has no doors, while the fortress under the map
-    // has its boss door.
-    return getEntrancesForArea(targetKind === "sector" ? getSectorAreaName(areaName) : areaName);
+    return getCellEntrances(areaName, targetKind as "sector" | "area");
+  });
+  // Where the exit just chosen leads on to. Asked of what is recorded, so
+  // undoing or forgetting the path takes the button away with it. Null too for
+  // an area with nothing in its list to go and see.
+  const exitArea = $derived.by(() => {
+    if (view !== "entrances" || !justRecorded) return null;
+    const cell = getExitAreaCell(
+      justRecorded,
+      targetKind === "sector" || targetKind === "area" ? { areaName, targetKind } : null
+    );
+    if (!cell) return null;
+    const hasEntrances = getCellEntrances(cell.areaName, cell.targetKind).length > 0;
+    if (!hasEntrances && !getAreaLocationChoices(cell.areaName, cell.targetKind).length) return null;
+    return { ...cell, view: hasEntrances ? ("entrances" as const) : ("locations" as const) };
+  });
+  // Another area opened over this one leaves the last choice behind.
+  $effect(() => {
+    areaName;
+    targetKind;
+    justRecorded = null;
   });
   // Which chart leads here, where the seed shuffles them: the one recorded,
   // and the ones it could still be. Lowest number first, as the chart menu.
@@ -146,6 +167,13 @@
   const markerIcons = $derived(
     showingEverything || targetKind !== "sector" ? [] : getStaticSectorIcons(areaName)
   );
+
+  // A sector asks its island, not the dungeon that shares its name: the
+  // Forsaken Fortress sector has no doors, while the fortress under the map
+  // has its boss door.
+  function getCellEntrances(name: string, kind: "sector" | "area"): TrackerEntrance[] {
+    return getEntrancesForArea(kind === "sector" ? getSectorAreaName(name) : name);
+  }
 
   const matches = (haystack: string) => haystack.toLowerCase().includes(filter.trim().toLowerCase());
   const locations = $derived(filter ? allLocations.filter((location) => matches(location)) : allLocations);
@@ -181,6 +209,7 @@
   function setView(next: DropListView) {
     view = next;
     filter = "";
+    justRecorded = null;
     if (next !== "targets") selectedEntrance = null;
   }
 
@@ -235,15 +264,25 @@
   }
 
   function openTargets(entrance: TrackerEntrance) {
-    filter = "";
-    view = "targets";
+    setView("targets");
     selectedEntrance = entrance;
   }
 
   function chooseTarget(target: TrackerEntrance) {
     if (!selectedEntrance) return;
-    connectEntrance(selectedEntrance, target);
+    const entrance = selectedEntrance;
+    connectEntrance(entrance, target);
     setView("entrances");
+    justRecorded = entrance;
+  }
+
+  /** On to the area the exit is in, at its entrances - the next one to walk through is there. */
+  function goToExitArea(event: MouseEvent) {
+    if (!exitArea) return;
+    const { areaName: name, targetKind: kind, view: next } = exitArea;
+    openLocationDropList(name, kind, event.clientX, event.clientY);
+    setView(next);
+    entranceColumn?.scrollTo(0, 0);
   }
 
   /** Right-clicking an entrance crosses it out as useless, and again brings it back. */
@@ -331,6 +370,16 @@
       {:else if entrances.length && !showingAllEntrances && view !== "charts"}
         <button type="button" class="location-drop-action" onclick={() => setView(view === "locations" ? "entrances" : "locations")}>
           {view === "locations" ? "Entrances" : "Locations"}
+        </button>
+      {/if}
+      {#if exitArea}
+        <button
+          type="button"
+          class="location-drop-action"
+          title="Open the {exitArea.view} of {exitArea.areaName}"
+          onclick={goToExitArea}
+        >
+          Go to exit area &rarr;
         </button>
       {/if}
       {#if hasChart && view !== "targets"}
@@ -424,7 +473,7 @@
         {/each}
       </div>
     {:else if view === "entrances"}
-      <div class="location-drop-column entrance-drop-column">
+      <div class="location-drop-column entrance-drop-column" bind:this={entranceColumn}>
         {#each entranceList as entrance (entrance.name)}
           {@const useless = uselessEntrances.has(entrance)}
           <div class="entrance-drop-row">

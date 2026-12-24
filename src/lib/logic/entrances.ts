@@ -14,6 +14,7 @@
  * one reachability is calculated from.
  */
 import { WWRSphereEngine, type EntranceTableEntry, type SphereArea, type SphereWorld } from "$lib/logic";
+import { TRACKED_AREAS } from "$lib/gameData";
 import { data } from "$lib/state/data.svelte";
 import {
   clearDungeonEntranceMapping,
@@ -791,6 +792,46 @@ export function getEntrancesForArea(areaName: string): TrackerEntrance[] {
       isListedEntrance(entrance) &&
       findEntranceRegions(entrance.parent).some((region) => normalize(region) === wanted)
   );
+}
+
+/** A cell on the tracker, as opening its list asks for it. */
+export interface AreaCell {
+  areaName: string;
+  targetKind: "sector" | "area";
+}
+
+/** The cell with an area heading's list: on the row under the map, or a sector. */
+function getRegionCell(region: string): AreaCell | null {
+  const wanted = normalize(region);
+  // The row first: "Forsaken Fortress" is the fortress there, and the sector of
+  // that name answers to "Forsaken Fortress Sector".
+  const tracked = TRACKED_AREAS.find((area) => [area.name, ...area.matchNames].some((name) => normalize(name) === wanted));
+  if (tracked) return { areaName: tracked.name, targetKind: "area" };
+  const sector = data.sectors.find((name) => normalize(getSectorAreaName(name)) === wanted);
+  return sector ? { areaName: sector, targetKind: "sector" } : null;
+}
+
+/**
+ * Whose list to carry on from after walking through a recorded entrance.
+ *
+ * An island or a dungeon has a list of its own. A house or a cave is listed
+ * under whatever leads into it, which now includes the entrance just used: its
+ * doors have turned up in the list the entrance is in. So with that list open
+ * (`openCell`) there is nowhere to go, and the answer is null.
+ */
+export function getExitAreaCell(entrance: TrackerEntrance, openCell: AreaCell | null = null): AreaCell | null {
+  const destination = getEntranceConnection(entrance);
+  if (!destination) return null;
+  const regions = findEntranceRegions(destination);
+  const isOpen = (cell: AreaCell | null) =>
+    Boolean(cell && openCell) && cell!.targetKind === openCell!.targetKind && normalize(cell!.areaName) === normalize(openCell!.areaName);
+  if (regions.some((region) => isOpen(getRegionCell(region)))) return null;
+
+  // Somewhere already reached another way too is in several lists. The one the
+  // entrance is in is where you just were.
+  const near = findEntranceRegions(entrance.parent).map(normalize);
+  const nearest = regions.find((region) => near.includes(normalize(region))) ?? regions[0];
+  return nearest ? getRegionCell(nearest) : null;
 }
 
 /**

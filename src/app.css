@@ -980,12 +980,19 @@ body.never-hide-stream-backdrop .stream-backdrop-setting {
   z-index: 1;
 }
 
+/* A full row - every button there is, and both markers - runs onto a second
+   line rather than breaking the buttons' own words apart. */
 .location-drop-title {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 4px 12px;
   flex: 0 0 auto;
+}
+
+.location-drop-title .location-drop-action {
+  white-space: nowrap;
 }
 
 .location-drop-action {

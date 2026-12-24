@@ -210,6 +210,9 @@ toggles it, and right-clicking it starts recording an item.
     entrance useless in one go.
   - With coupled entrances, both sides are marked. With decoupled entrances, only the one you
     marked is.
+  - After you choose where an entrance led, **Go to exit area →** opens the entrance list of the
+    island or dungeon you came out in. It isn't shown when the exit's own entrances are already in
+    the list you have open, as they are for a house, cave or boss arena.
 - **Chart: ?** sets which chart leads to the island, when [charts are randomized](#charts).
 - Ho Ho and Blue Chu markers for a sector are marked here, even on sectors with no locations.
 - Clicking **x Close**, pressing **Escape** on the keyboard or your mouse's back button goes back a step, then closes the list.
