@@ -11,6 +11,7 @@
 // the right-click-to-refine step impossible.
 import { appendHintLine } from "$lib/state/hints.svelte";
 import { getAreaFromLocation } from "$lib/logic/data-loading";
+import { getListedAreaLocations } from "$lib/logic/locations";
 import {
   startItemDrag,
   moveItemDrag,
@@ -81,12 +82,14 @@ export function beginItemDrag(itemName: string, event: PointerEvent, onClick: ()
 
   // Right-click mid-drag refines the drop to a single location: open that
   // area's list and keep the drag alive so the next location click lands it.
+  // Not an area with no locations: its list would only cover the map.
   const handleContextMenu = (contextEvent: MouseEvent) => {
     if (!dragging) return;
     contextEvent.preventDefault();
     contextEvent.stopPropagation();
     const target = getDropTarget(contextEvent.clientX, contextEvent.clientY);
-    if (target) openLocationDropList(target.areaName, target.targetKind, contextEvent.clientX, contextEvent.clientY);
+    if (!target || !getListedAreaLocations(target.areaName, target.targetKind).length) return;
+    openLocationDropList(target.areaName, target.targetKind, contextEvent.clientX, contextEvent.clientY);
   };
 
   const handleUp = (upEvent: PointerEvent) => {

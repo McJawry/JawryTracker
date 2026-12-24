@@ -384,6 +384,8 @@ export interface AreaAccessibility {
   accessible: number;
   remaining: number;
   colorClass: "done" | "stuck" | "open";
+  /** Any entrance here at all, recorded or not. */
+  hasEntrances: boolean;
   /** Any entrance here still unrecorded, so the total is not yet knowable. */
   hasUndiscoveredEntrances: boolean;
 }
@@ -415,10 +417,10 @@ export function getAreaAccessibility(
   // The sector cell asks its island about entrances, not the dungeon that
   // shares its name - the Forsaken Fortress sector has no doors of its own.
   const cellArea = targetKind === "sector" ? getSectorAreaName(areaName) : areaName;
-  const hasUndiscoveredEntrances =
-    !vanilla && getEntrancesForArea(cellArea).some((entrance) => !isEntranceConnected(entrance));
+  const entrances = getEntrancesForArea(cellArea);
+  const hasUndiscoveredEntrances = !vanilla && entrances.some((entrance) => !isEntranceConnected(entrance));
 
-  return { accessible, remaining, colorClass, hasUndiscoveredEntrances };
+  return { accessible, remaining, colorClass, hasEntrances: entrances.length > 0, hasUndiscoveredEntrances };
 }
 
 /** What an area's cell shows under it, and in which color. */
@@ -431,8 +433,9 @@ export interface AreaCount {
  * An area's location count as its cell shows it: "accessible/remaining", with
  * a "?" for a total not knowable while an entrance is unrecorded. An area the
  * seed puts nothing in reads as a dash - keyed on the area having no locations
- * at all, not on the counts being zero: a sector you have fully checked also
- * reads 0/0 and should keep showing that.
+ * or entrances at all, not on the counts being zero: a sector you have fully
+ * checked also reads 0/0 and should keep showing that, and so should one with
+ * only entrances, which still has a list worth opening.
  */
 export function getAreaCount(
   areaName: string,
@@ -442,7 +445,7 @@ export function getAreaCount(
   const accessibility = getAreaAccessibility(areaName, targetKind, vanilla);
   const hasNoLocations = getListedAreaLocations(areaName, targetKind, vanilla).length === 0;
   const text =
-    hasNoLocations && !accessibility.hasUndiscoveredEntrances
+    hasNoLocations && !accessibility.hasEntrances
       ? "-"
       : `${accessibility.accessible}/${accessibility.hasUndiscoveredEntrances ? "?" : accessibility.remaining}`;
   return { text, colorClass: accessibility.colorClass };

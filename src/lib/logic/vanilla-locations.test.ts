@@ -56,6 +56,7 @@ function record(source: string, exit: string) {
 
 beforeEach(() => {
   sphere.entranceConnections = {};
+  data.filteredLocationKeys = null;
   settings.vanillaLocationLists = false;
   setSeed(true);
 });
@@ -98,6 +99,26 @@ describe("locations listed by their vanilla area", () => {
     settings.vanillaLocationLists = true;
     const total = locations.getListedAreaLocations("Windfall Island", "sector").length;
     expect(locations.getAreaCount("Windfall Island", "sector").text).toMatch(new RegExp(`/${total}$`));
+  });
+
+  it("read as a dash only where there are no entrances either", () => {
+    // A seed that puts nothing on either island. Only Star Island has an entrance.
+    data.filteredLocationKeys = new Set(
+      names.filter((name) => !/^(Star Island|Cyclops Reef) - /.test(name)).map(WWRSphereEngine.normalize)
+    );
+    const count = (name: string) => locations.getAreaCount(name, "sector").text;
+    expect([count("Star Island"), count("Cyclops Reef")]).toEqual(["0/?", "-"]);
+    settings.vanillaLocationLists = true;
+    expect([count("Star Island"), count("Cyclops Reef")]).toEqual(["0/0", "-"]);
+
+    // Every entrance found, and nothing behind it.
+    settings.vanillaLocationLists = false;
+    entrances.getEntrancesForArea("Star Island").forEach(({ name }) => record(name, "Outset Rose's House -> Outset Island"));
+    expect(count("Star Island")).toBe("0/0");
+
+    // With no entrances shuffled there is nothing there at all.
+    setSeed(false);
+    expect([count("Star Island"), count("Cyclops Reef")]).toEqual(["-", "-"]);
   });
 
   it("change nothing about what a hint means by an area, or what a stream shows", () => {

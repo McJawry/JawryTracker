@@ -178,7 +178,7 @@ The map shows all 49 sectors of the Great Sea.
   - **Black**: everything is checked.
   - A **?** in place of the remaining count means the sector has entrances you haven't recorded
     yet.
-  - A **-** means the seed puts no locations there.
+  - A **-** means the seed puts no locations there, and it has no shuffled entrances either.
 - **Hint icons** show the items your notes place in that sector. **Ho Ho** and **Blue Chu**
   markers sit along the top and fade once marked.
 - **Left-click** a sector to open its [location list](#location-lists).
@@ -245,6 +245,8 @@ toggles it, and right-clicking it starts recording an item.
   - Hover an exit for the way to the entrance that leads there. Right-click it to mark that
     entrance useless, along with the ones that led to it.
 - **Chart: ?** sets which chart leads to the island, when [charts are randomized](#charts).
+- Every area opens, even one the seed puts nothing in. The list says when there are no locations
+  or shuffled entrances there.
 - Ho Ho and Blue Chu markers for a sector are marked here, even on sectors with no locations.
 - Clicking **x Close**, pressing **Escape** on the keyboard or your mouse's back button goes back a step, then closes the list.
 

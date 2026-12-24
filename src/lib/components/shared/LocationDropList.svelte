@@ -33,6 +33,7 @@
     getSourceEntrances,
     getSectorAreaName,
     getTargetEntrances,
+    hasShuffledEntrances,
     isEntranceConnected,
     isEntranceRecordedDirectly,
     isEntranceUseless,
@@ -446,10 +447,10 @@
   onauxclick={(event) => event.button === 3 && event.preventDefault()}
 />
 
-<!-- A sector with nothing to list still opens when it has Ho Ho or Blue Chu
-     markers: this list is the only place they can be marked, and a sector the
-     seed leaves no checks in would otherwise keep them unmarkable all run. -->
-{#if allLocations.length || entrances.length || exits.length || markerIcons.length || hasChart}
+<!-- An area with nothing to list still opens, and says so: a click that did
+     nothing left it open whether the seed had anything there. It is also the
+     only place to mark a sector's Ho Ho or Blue Chu. -->
+{#if !showingEverything || allLocations.length || entrances.length || exits.length}
   <div class="location-drop-list" oncontextmenu={handleContextMenu}>
     <!-- The area's own artwork, half-transparent, so you can still tell
          which sector you're inside while reading the list. -->
@@ -512,7 +513,11 @@
 
     {#if view === "locations"}
       {#if !allLocations.length && !showingEverything}
-        <p class="location-drop-empty">No locations to check here.</p>
+        <p class="location-drop-empty">
+          {hasEntranceList || !hasShuffledEntrances()
+            ? "No locations to check here."
+            : `No locations to check here, and no shuffled ${ui.showExits ? "exits" : "entrances"}.`}
+        </p>
       {/if}
       <div class="location-drop-columns" style="--location-column-count: {columnCount}">
         {#each columns as column, columnIndex (columnIndex)}
