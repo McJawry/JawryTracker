@@ -109,4 +109,15 @@ describe("a race's conflicts", () => {
     };
     expect(conflicts(slots, [{ item: "Hookshot", location: JAIL }, { item: "Deku Leaf", location: ORCA }])).toEqual([]);
   });
+
+  it("are a chart two runners have leading to different islands", () => {
+    const withChart = (island: string): RaceSlotStores => ({
+      sphere: JSON.stringify({ ...JSON.parse(sphere([])), chartMappings: { "Treasure Chart 7": island } }),
+      config: "seed: A"
+    });
+    const [conflict] = conflicts({ 1: withChart("Pawprint Isle"), 2: withChart("Gale Isle") }, []);
+    expect(conflict).toMatchObject({ kind: "entrance", field: "chart|Treasure Chart 7", name: "Treasure Chart 7" });
+    expect(describeRaceConflict(conflict)).toBe("Treasure Chart 7: Ari has Pawprint Isle, Bea has Gale Isle");
+    expect(conflicts({ 1: withChart("Gale Isle"), 2: withChart("Gale Isle") }, [])).toEqual([]);
+  });
 });

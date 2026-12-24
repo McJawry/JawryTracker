@@ -8,6 +8,7 @@ import { WWRSphereEngine, type HeldDungeonKeyPool, type SphereCalculationInput, 
 import { DUNGEON_ENTRANCE_TRACKERS, DUNGEON_KEY_LOGIC, MAX_LOGIC_ITEM_COPIES, REQUIRED_BOSS_OPTION_KEYS } from "$lib/gameData";
 import { getAreaFromLocation } from "$lib/logic/data-loading";
 import { getAvailableLocations, isLocationMarked } from "$lib/logic/locations";
+import { getChartMappingsKey, getLogicChartMappings } from "$lib/logic/chart-tracking";
 import { getUnplacedAcquiredItems, type UnplacedItem } from "$lib/logic/unplaced-items";
 import { TRIFORCE_SHARD_COUNT, isTriforceShardItem } from "$lib/logic/shard-tracking";
 import { getEffectiveEntranceMappings, getEntranceConnection, getEntrancesForArea } from "$lib/logic/entrances";
@@ -293,7 +294,7 @@ export function getSphereCalculationInput(placements: SpherePlacement[], include
     options: data.sphereOptions,
     entranceMappings: Object.fromEntries(Object.entries(getEffectiveEntranceMappings()).map(([name, sector]) => [normalize(name), sector])),
     entranceConnections: { ...sphere.entranceConnections },
-    chartMappings: {},
+    chartMappings: getLogicChartMappings(),
     startingIsland: data.sphereStartingIsland,
     includeDependencies
   };
@@ -452,6 +453,8 @@ function computeReachabilityContextKey(options: ReachabilityOptions): string {
     entranceConnections: Object.entries(sphere.entranceConnections)
       .map(([name, target]) => [normalize(name), normalize(target)])
       .sort(([first], [second]) => first.localeCompare(second)),
+    // Which chart opens which sunken treasure, where the seed shuffles them.
+    charts: getChartMappingsKey(),
     // Which bosses are required and which are down, by what decides them
     // rather than by the answer: reading getRequiredBossOptions() here would
     // walk every marked sector on each cache probe, while the marks and the
@@ -584,7 +587,7 @@ export function getSphereReachableLocationSet(items: string[], options: Reachabi
       additionalEvents: options.ignoreDefeatedBosses ? [] : getDefeatedBossEvents(),
       entranceMappings: Object.fromEntries(Object.entries(getEffectiveEntranceMappings()).map(([name, sector]) => [normalize(name), sector])),
       entranceConnections: { ...sphere.entranceConnections },
-      chartMappings: {},
+      chartMappings: getLogicChartMappings(),
       startingIsland: data.sphereStartingIsland,
       additionalStartAreas
     })

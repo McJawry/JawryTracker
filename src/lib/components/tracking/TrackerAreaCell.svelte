@@ -18,6 +18,7 @@
     openLocationDropList,
     ui,
     clearPendingEntranceAssignment,
+    clearPendingChartAssignment,
     getDungeonBeingPlaced,
     setHighlightSectorMode,
     showHoveredRowName,
@@ -26,6 +27,8 @@
   import { TRACKED_AREAS } from "$lib/gameData";
   import { getSectorHints, getStaticSectorIcons, getAreaHints } from "$lib/logic/map-icons";
   import { assignDungeonToSector, canSectorHoldDungeon } from "$lib/logic/entrances";
+  import { areChartsRandomized, assignChartToSector, getChartForSector } from "$lib/logic/chart-tracking";
+  import { itemImage } from "$lib/logic/images";
   import { getMarkedSectors, toggleSectorMark } from "$lib/logic/boss-markers";
   import { canOpenSectorDoor, canSectorHoldBossMarker, isBossFoundOnSector } from "$lib/logic/entrance-paths";
   import MapIcon from "$lib/components/map/MapIcon.svelte";
@@ -95,9 +98,17 @@
   // sector its entrance cannot be on is shaded and refuses it.
   const placingDungeon = $derived(targetKind === "sector" ? getDungeonBeingPlaced() : "");
   const entranceBlocked = $derived(Boolean(placingDungeon) && !canSectorHoldDungeon(placingDungeon, areaName));
+  // Where the seed shuffles the charts: the one found to lead here, and the one
+  // the map is being asked about. An island has one chart, so a sector that
+  // already has another is shaded.
+  const sectorChart = $derived(targetKind === "sector" && areChartsRandomized() ? getChartForSector(areaName) : "");
+  const placingChart = $derived(targetKind === "sector" && areChartsRandomized() ? ui.pendingChartAssignment : null);
+  const chartBlocked = $derived(Boolean(placingChart && sectorChart && sectorChart !== placingChart));
   const blockedReason = $derived(
     markerBlocked
       ? "this seed's settings can't put a required boss here"
+      : chartBlocked
+        ? `${sectorChart} already leads here`
       : entranceBlocked
         ? `this seed's settings can't put ${placingDungeon} here`
         : ""
@@ -116,6 +127,13 @@
     // the location list would otherwise open on top of what is being marked.
     if (ui.highlightSectorMode && targetKind === "sector") {
       if (!markerBlocked) toggleSectorMark(areaName);
+      return;
+    }
+    if (placingChart) {
+      // Stays armed on a sector that is taken: the click was a miss.
+      if (chartBlocked) return;
+      assignChartToSector(placingChart, areaName);
+      clearPendingChartAssignment();
       return;
     }
     if (ui.pendingEntranceAssignment) {
@@ -137,6 +155,11 @@
     // wipes a sector.
     if (ui.highlightSectorMode) {
       setHighlightSectorMode(false);
+      return;
+    }
+    // The same for a chart waiting on its island: skipped, not cleared.
+    if (ui.pendingChartAssignment) {
+      clearPendingChartAssignment();
       return;
     }
     // Suspended while an item is being dragged: right-click then means
@@ -161,7 +184,7 @@
 <div
   class="tracker-area-cell"
   class:pulsing={isPulsing}
-  class:drag-target={ui.itemDrag !== null || (Boolean(placingDungeon) && !entranceBlocked)}
+  class:drag-target={ui.itemDrag !== null || (Boolean(placingDungeon) && !entranceBlocked) || (Boolean(placingChart) && !chartBlocked)}
   class:sector-blocked={Boolean(blockedReason)}
   class:dimmed
   style={background ? `background-image: url(${background})` : ""}
@@ -170,7 +193,7 @@
   data-target-kind={targetKind}
   onclick={handleClick}
   oncontextmenu={handleContextMenu}
-  onmouseenter={() => showHoveredRowName(areaName)}
+  onmouseenter={() => showHoveredRowName(sectorChart ? `${areaName} - ${sectorChart}` : areaName)}
   onmouseleave={clearHoveredRowName}
 >
   {#if label}
@@ -204,6 +227,14 @@
     <svg class="tracker-area-mark cross" viewBox="0 0 24 24" aria-label="Not required"><path d="M6 6 L18 18 M18 6 L6 18" /></svg>
   {:else if mark === "check"}
     <svg class="tracker-area-mark check" viewBox="0 0 24 24" aria-label="Beaten"><path d="M4.5 12.5 L9.5 17.5 L19.5 6.5" /></svg>
+  {/if}
+  {#if sectorChart && ui.chartMenuOpen}
+    <!-- Only while the chart menu is open: the map stays clear the rest of the
+         time, and hovering the sector names its chart either way. -->
+    <div class="sector-chart" aria-label={sectorChart}>
+      <img src={itemImage(sectorChart)} alt="" />
+      <span class="chart-cell-number">{sectorChart.match(/\d+$/)?.[0]}</span>
+    </div>
   {/if}
   <div class="tracker-area-fraction {count.colorClass}">{count.text}</div>
   {#if entranceBadges.length}

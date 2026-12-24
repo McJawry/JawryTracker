@@ -56,6 +56,7 @@ const STORES: HealedStore[] = [
       (sphere.placements.length > 0 ||
         Object.keys(sphere.entranceConnections).length > 0 ||
         Object.keys(sphere.entranceMappings).length > 0 ||
+        Object.keys(sphere.chartMappings).length > 0 ||
         sphere.randomStartingItems.length > 0 ||
         Object.keys(sphere.requiredBossOverrides).length > 0 ||
         sphere.highlightedSectors.length > 0),

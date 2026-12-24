@@ -4795,6 +4795,9 @@ body.popout-window.stream-mode[data-popout="hint-panel"] .popout-section-content
 
 .chart-cell-sector {
   width: 100%;
+  /* Kept while empty (a shuffled chart not found yet), or the icon would take
+     the line as well and outgrow its column. */
+  min-height: 1.1em;
   max-height: 2.2em;
   font-size: 0.4rem;
   line-height: 1.1;
@@ -4807,6 +4810,45 @@ body.popout-window.stream-mode[data-popout="hint-panel"] .popout-section-content
 .chart-cell.acquired .chart-cell-sector {
   opacity: 1;
   font-weight: 700;
+}
+
+/* A chart in hand whose island is still to be found. */
+.chart-cell-sector.unknown {
+  font-size: 0.62rem;
+  font-weight: 900;
+  opacity: 1;
+}
+
+/* The chart the map is asking about, or the one recorded on the island. */
+.chart-cell.armed {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 30%, transparent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+/* The chart leading to a sector, on the map while the chart menu is open. On
+   the left, across from the dungeon entrance badges. */
+.sector-chart {
+  position: absolute;
+  z-index: 3;
+  top: 21%;
+  left: 3%;
+  width: 40%;
+  aspect-ratio: 1;
+  pointer-events: none;
+}
+
+/* Everything else drawn on a sector steps back meanwhile - a few hinted items
+   beside its chart were too much to read at once. The location counts stay. */
+.sea-grid.charts-shown
+  :is(.sector-hint-icons, .sector-marker-icons, .sector-important-highlight, .tracker-area-entrance-badges) {
+  opacity: 0.25;
+}
+
+.sector-chart img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
 }
 
 /* Same purple glow the item grid uses while a location is armed. */

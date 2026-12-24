@@ -2,7 +2,7 @@
 // settle in the merged view (components/race/RaceConflictsWindow.svelte).
 //
 // - Two runners' trackers record different items at one location, or send an
-//   entrance two places. The merge keeps one answer (logic/race-merge.ts), and
+//   entrance two places, or a chart to two islands. The merge keeps one answer (logic/race-merge.ts), and
 //   the conflict stands until someone says which is right - a correction there,
 //   or a resolution marking it settled as these runners have it now. When a
 //   runner's tracker changes its answer, it's a new disagreement.
@@ -110,9 +110,10 @@ export function findRaceConflicts({
     if (!settled(key, placementCorrection(label, null)[0], signature)) conflicts.push({ kind: "location", key, signature, location: label, choices });
   });
 
-  // An entrance sent two places.
-  (["entranceMappings", "entranceConnections"] as const).forEach((map) => {
-    const prefix = map === "entranceMappings" ? "entrance" : "connection";
+  // An entrance sent two places, or a chart leading to two islands.
+  const mapFields = { entranceMappings: "entrance", entranceConnections: "connection", chartMappings: "chart" } as const;
+  (["entranceMappings", "entranceConnections", "chartMappings"] as const).forEach((map) => {
+    const prefix = mapFields[map];
     const sent = gatherAnswers(
       runners.map(({ runner, sphere }) => ({
         runner,

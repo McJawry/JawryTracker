@@ -23,6 +23,13 @@ export interface SphereState {
    * type, not just dungeons.
    */
   entranceConnections: Record<string, string>;
+  /**
+   * Which island each chart turned out to lead to, in a seed that shuffles
+   * them: "Treasure Chart 7" -> "Pawprint Isle". Only written through
+   * chart-tracking.ts, which keeps it to one chart per island and to charts
+   * that are held. Empty in any other seed, where the islands are fixed.
+   */
+  chartMappings: Record<string, string>;
   randomStartingItems: string[];
   requiredBossOverrides: Record<string, boolean>;
   /**
@@ -39,7 +46,7 @@ export interface SphereState {
 }
 
 function defaultSphereState(): SphereState {
-  return { placements: [], entranceMappings: {}, entranceConnections: {}, randomStartingItems: [], requiredBossOverrides: {}, highlightedSectors: [], unmarkedSectors: [] };
+  return { placements: [], entranceMappings: {}, entranceConnections: {}, chartMappings: {}, randomStartingItems: [], requiredBossOverrides: {}, highlightedSectors: [], unmarkedSectors: [] };
 }
 
 export function loadSphereState(): SphereState {
@@ -49,6 +56,7 @@ export function loadSphereState(): SphereState {
       placements: Array.isArray(stored.placements) ? stored.placements : [],
       entranceMappings: stored.entranceMappings || {},
       entranceConnections: stored.entranceConnections || {},
+      chartMappings: stored.chartMappings || {},
       randomStartingItems: Array.isArray(stored.randomStartingItems) ? stored.randomStartingItems : [],
       requiredBossOverrides: stored.requiredBossOverrides || {},
       highlightedSectors: Array.isArray(stored.highlightedSectors) ? stored.highlightedSectors : [],

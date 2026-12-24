@@ -10,7 +10,12 @@
 import { WWRSphereEngine } from "$lib/logic";
 import { MAX_LOGIC_ITEM_COPIES } from "$lib/gameData";
 import { getLocationCheckedId } from "$lib/logic/locations";
-import { isChartAcquired, setChartAcquired } from "$lib/logic/chart-tracking";
+import {
+  areChartsRandomized,
+  getSectorForChart,
+  isChartAcquired,
+  setChartAcquired
+} from "$lib/logic/chart-tracking";
 import {
   addSpherePlacement,
   removeSpherePlacement,
@@ -22,7 +27,11 @@ import { getUnplacedAcquiredItems } from "$lib/logic/unplaced-items";
 import { setChecked } from "$lib/state/checked.svelte";
 import { ITEM_STAGE_TABLES, getItemMaxStage } from "$lib/state/item-tracker.svelte";
 import { advanceEffectiveItemStage, getEffectiveItemStage, getStartingItemStage } from "$lib/logic/starting-gear-items";
-import { clearPendingLocationForItemAssignment, openItemCardPicker } from "$lib/state/ui.svelte";
+import {
+  armChartAssignment,
+  clearPendingLocationForItemAssignment,
+  openItemCardPicker
+} from "$lib/state/ui.svelte";
 import { retreatEffectiveItemStage } from "$lib/logic/starting-gear-items";
 import { getShardTrackingState, getTriforceShardNumber, isStartingShard, setShardTrackingChecked } from "$lib/logic/shard-tracking";
 import {
@@ -187,6 +196,14 @@ export function answerArmedLocation(itemName: string, location: string, acquire:
   }
 
   openItemCardPicker(itemName, location);
+}
+
+/**
+ * After a find is recorded: where the seed shuffles the charts, a chart whose
+ * island isn't known yet has the map ask for it. Nothing for any other item.
+ */
+export function askWhereChartLeads(itemName: string): void {
+  if (areChartsRandomized() && isChartAcquired(itemName) && !getSectorForChart(itemName)) armChartAssignment(itemName);
 }
 
 /**

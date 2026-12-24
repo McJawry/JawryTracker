@@ -15,6 +15,7 @@
   import { itemImage, getItemNumberBadge } from "$lib/logic/images";
   import { sphere, type SpherePlacement } from "$lib/state/sphere.svelte";
   import {
+    askWhereChartLeads,
     isSameItemFamily,
     movePlacementToLocation,
     placeAcquiredItemAtLocation,
@@ -38,6 +39,7 @@
     if (target) {
       // Same copy, found somewhere else: nothing is acquired or given up.
       movePlacementToLocation(placement, target);
+      askWhereChartLeads(item);
     } else {
       // Frees the location and gives the copy back up - the same action as
       // right-clicking that card on the sphere board.
@@ -49,8 +51,12 @@
   function chooseLoose(copyItem: string) {
     // Replacing: the copy you counted without a location came from here.
     // Removing: nothing to detach, so giving the copy back is the whole action.
-    if (target) placeAcquiredItemAtLocation(copyItem, target);
-    else unacquireItem(item);
+    if (target) {
+      placeAcquiredItemAtLocation(copyItem, target);
+      askWhereChartLeads(item);
+    } else {
+      unacquireItem(item);
+    }
     onClose();
   }
 </script>

@@ -157,6 +157,21 @@ function mergeMaps(runners: Runner[], mapOf: (runner: Runner) => Record<string, 
   return merged;
 }
 
+/**
+ * Where each chart leads, as mergeMaps has it - except that an island only has
+ * one chart, so one another runner's chart already leads to is left out.
+ */
+function mergeCharts(runners: Runner[], sphereOf: (runner: Runner) => SphereState): Record<string, string> {
+  const taken = new Set<string>();
+  return Object.fromEntries(
+    Object.entries(mergeMaps(runners, (runner) => sphereOf(runner).chartMappings)).filter(([, island]) => {
+      if (taken.has(itemKey(island))) return false;
+      taken.add(itemKey(island));
+      return true;
+    })
+  );
+}
+
 /** Each item as many times as the runner with the most copies has it, in first-seen order. */
 function mergeMultiset(lists: string[][]): string[] {
   const merged: string[] = [];
@@ -179,6 +194,7 @@ export function toSphereState(value: unknown): SphereState {
     placements: asArray<SpherePlacement>(stored.placements),
     entranceMappings: asRecord<string>(stored.entranceMappings),
     entranceConnections: asRecord<string>(stored.entranceConnections),
+    chartMappings: asRecord<string>(stored.chartMappings),
     randomStartingItems: asArray<string>(stored.randomStartingItems),
     requiredBossOverrides: asRecord<boolean>(stored.requiredBossOverrides),
     highlightedSectors: asArray<string>(stored.highlightedSectors),
@@ -249,6 +265,7 @@ export function mergeRaceRuns(
       placements: mergePlacements(runners, sphereOf),
       entranceMappings: mergeMaps(runners, (runner) => sphereOf(runner).entranceMappings),
       entranceConnections: mergeMaps(runners, (runner) => sphereOf(runner).entranceConnections),
+      chartMappings: mergeCharts(runners, sphereOf),
       randomStartingItems: mergeMultiset(runners.map((runner) => sphereOf(runner).randomStartingItems)),
       requiredBossOverrides,
       highlightedSectors: [...highlightedSectors],

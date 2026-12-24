@@ -106,4 +106,19 @@ describe("a race host's edits", () => {
     const sphere = JSON.parse(applyRaceEdits(merged, edits, describeLine).sphere);
     expect(sphere.placements).toEqual([{ id: "sphere-placement-1-1", item: "Bow", location: "Windfall Island - Jail" }]);
   });
+
+  it("move a chart to another island, off which any other chart goes", () => {
+    const before = run({ sphere: { chartMappings: { "Treasure Chart 7": "Pawprint Isle", "Treasure Chart 9": "Gale Isle" } } });
+    const shown = run({ sphere: { chartMappings: { "Treasure Chart 7": "Gale Isle" } } });
+    const edits = findRaceEdits(shown, before, describeLine);
+    expect(edits).toEqual({ sphere: { "chart|Treasure Chart 7": "Gale Isle", "chart|Treasure Chart 9": null } });
+    expect(JSON.parse(applyRaceEdits(before, edits, describeLine).sphere).chartMappings).toEqual({ "Treasure Chart 7": "Gale Isle" });
+    // Settling a conflict only names the one chart.
+    const settled = applyRaceEdits(before, { sphere: { "chart|Treasure Chart 7": "Gale Isle" } }, describeLine);
+    expect(JSON.parse(settled.sphere).chartMappings).toEqual({ "Treasure Chart 7": "Gale Isle" });
+    // And two charts the wrong way round come out swapped.
+    const swapped = run({ sphere: { chartMappings: { "Treasure Chart 7": "Gale Isle", "Treasure Chart 9": "Pawprint Isle" } } });
+    const swap = applyRaceEdits(before, findRaceEdits(swapped, before, describeLine), describeLine);
+    expect(JSON.parse(swap.sphere).chartMappings).toEqual({ "Treasure Chart 7": "Gale Isle", "Treasure Chart 9": "Pawprint Isle" });
+  });
 });

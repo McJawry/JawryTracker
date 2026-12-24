@@ -8,6 +8,7 @@ function runner(run: {
   items?: Record<string, number>;
   placements?: Array<{ id: string; item: string; location: string }>;
   entrances?: Record<string, string>;
+  charts?: Record<string, string>;
   randomStartingItems?: string[];
   dungeonItems?: Record<string, { smallKeys: number; bigKey: boolean; map: boolean; compass: boolean }>;
   config?: string;
@@ -20,6 +21,7 @@ function runner(run: {
       placements: run.placements ?? [],
       entranceMappings: {},
       entranceConnections: run.entrances ?? {},
+      chartMappings: run.charts ?? {},
       randomStartingItems: run.randomStartingItems ?? [],
       requiredBossOverrides: {},
       highlightedSectors: []
@@ -211,5 +213,13 @@ describe("mergeRaceRuns", () => {
     expect(merged.sphere.placements).toEqual([]);
     expect(merged.items).toEqual({});
     expect(merged.notes).toBe("");
+  });
+
+  it("combines where the runners' charts lead, with one chart to an island", () => {
+    const merged = mergeRaceRuns({
+      1: runner({ charts: { "Treasure Chart 7": "Pawprint Isle" } }),
+      2: runner({ charts: { "Treasure Chart 7": "Gale Isle", "Treasure Chart 9": "Pawprint Isle", "Treasure Chart 3": "Star Island" } })
+    });
+    expect(merged.sphere.chartMappings).toEqual({ "Treasure Chart 7": "Pawprint Isle", "Treasure Chart 3": "Star Island" });
   });
 });

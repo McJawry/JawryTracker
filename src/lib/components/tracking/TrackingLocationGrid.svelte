@@ -6,6 +6,7 @@
   // implementation.
   import { untrack } from "svelte";
   import { data } from "$lib/state/data.svelte";
+  import { areChartsRandomized } from "$lib/logic/chart-tracking";
   import { clearDungeonAssignment, connectEntrance, getEffectiveEntranceMappings } from "$lib/logic/entrances";
   import { describeLastDungeonEntranceReason, getLastDungeonEntrances } from "$lib/logic/last-dungeon-entrance";
   import { WWRSphereEngine } from "$lib/logic";
@@ -14,6 +15,7 @@
   import {
     ui,
     setHighlightSectorMode,
+    clearPendingChartAssignment,
     offerLastDungeonEntrance,
     dismissLastDungeonEntrancePrompt
   } from "$lib/state/ui.svelte";
@@ -60,20 +62,28 @@
   }
 </script>
 
+<svelte:window onkeydown={(event) => event.key === "Escape" && clearPendingChartAssignment()} />
+
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div
   class="sea-grid tracking-location-grid"
+  class:charts-shown={ui.chartMenuOpen && areChartsRandomized()}
   aria-label="7 by 7 sea chart"
   oncontextmenu={(event) => {
     // Right-clicking a gap between cells leaves the mode too - the cells
     // handle their own, but the grid is what the eye calls "the map".
-    if (!ui.highlightSectorMode) return;
+    if (!ui.highlightSectorMode && !ui.pendingChartAssignment) return;
     event.preventDefault();
     setHighlightSectorMode(false);
+    clearPendingChartAssignment();
   }}
 >
   {#if ui.highlightSectorMode}
     <p class="sector-highlight-prompt">CLICK ON SECTORS WITH REQUIRED BOSSES. RIGHT CLICK TO CANCEL.</p>
+  {:else if ui.pendingChartAssignment}
+    <p class="sector-highlight-prompt" aria-live="polite">
+      CLICK THE ISLAND {ui.pendingChartAssignment.toUpperCase()} LEADS TO. RIGHT CLICK TO SKIP.
+    </p>
   {/if}
   {#if lastDungeonEntrance}
     {@const heading = describeLastDungeonEntranceReason(lastDungeonEntrance.reason)}

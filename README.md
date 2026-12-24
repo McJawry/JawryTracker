@@ -203,6 +203,7 @@ toggles it, and right-clicking it starts recording an item.
 - **Entrances** switches to the area's entrance list when entrances are shuffled. Click an
   entrance, then choose where it led. **×** forgets a recorded entrance, and **Filter** narrows
   long lists.
+- **Chart: ?** sets which chart leads to the island, when [charts are randomized](#charts).
 - Ho Ho and Blue Chu markers for a sector are marked here, even on sectors with no locations.
 - Clicking **x Close**, pressing **Escape** on the keyboard or your mouse's back button goes back a step, then closes the list.
 
@@ -269,6 +270,20 @@ island it maps.
 - Click it while a location is armed to record it there.
 - The toggle at the top orders charts by number instead, which works as a checklist of missing
   charts.
+
+**When the seed randomizes charts**, no chart's island is known up front, so the menu is always in
+number order and each chart shows the island you recorded for it, or **?** if you hold it without
+one.
+
+- **Click** a chart to mark it held. The map then asks which island it leads to: click that
+  sector, or right-click or press **Escape** to skip. Islands that already have a chart are shaded.
+- Recording a chart at an armed location asks the same question right after.
+- Click a chart that has an island to move it, or **right-click** it to clear both the chart and
+  its island.
+- While the menu is open, the map shows each island's chart number and fades its other icons. With
+  it closed, hover a sector to see its chart.
+- You can also start from the island: **Chart: ?** in its [location list](#location-lists).
+- An island's sunken treasure counts as reachable once you've recorded its chart.
 
 ---
 
@@ -493,6 +508,7 @@ folder** (`Documents/JawryTracker`, shared by every copy of the app on the compu
     in that area. A foolish area, and a location hinted to hold something the seed doesn't need,
     are written as `no` lines.
   - every item its playthrough finds, recorded at its location, with the location checked
+  - when charts are randomized, the island each chart it finds leads to
   - in Race Mode, the sectors leading to the bosses the playthrough beats
   - if the playthrough buys from the Potion Shop, enough Blue Chu Jellies to make 15. The log
     doesn't say which ones the run picked up, so the first ones on the map are marked.

@@ -66,6 +66,13 @@ export const ui: {
   locationDropList: LocationDropListState | null;
   pendingLocationForItemAssignment: string | null;
   pendingEntranceAssignment: string | null;
+  /** The chart menu, laid over the Item Tracker. */
+  chartMenuOpen: boolean;
+  /**
+   * In a seed that shuffles the charts: the chart whose island the map is
+   * asking for. The next sector clicked is the answer.
+   */
+  pendingChartAssignment: string | null;
   /**
    * An item picked up from the Item Tracker and being dragged onto the map.
    * Pointer-driven rather than HTML5 drag-and-drop: a native drag swallows
@@ -124,6 +131,8 @@ export const ui: {
   locationDropList: null,
   pendingLocationForItemAssignment: readPendingLocation(),
   pendingEntranceAssignment: null,
+  chartMenuOpen: false,
+  pendingChartAssignment: null,
   itemDrag: null,
   dungeonDrag: null,
   requirementTooltip: null,
@@ -188,6 +197,7 @@ export function endItemDrag(): void {
 }
 
 export function startDungeonDrag(dungeonName: string, label: string, x: number, y: number): void {
+  clearPendingChartAssignment();
   ui.dungeonDrag = { dungeonName, label, x, y };
 }
 
@@ -213,11 +223,34 @@ export function getDungeonBeingPlaced(): string {
 // picking a dungeon "arms" it and the next sector click completes the
 // assignment (see SeaGrid.svelte's handleSectorClick).
 export function armEntranceAssignment(dungeonName: string): void {
+  clearPendingChartAssignment();
   ui.pendingEntranceAssignment = ui.pendingEntranceAssignment === dungeonName ? null : dungeonName;
 }
 
 export function clearPendingEntranceAssignment(): void {
   ui.pendingEntranceAssignment = null;
+}
+
+/**
+ * Asks the map which island a chart leads to. The map can only wait for one
+ * kind of click at a time, and has to be showing to be clicked - so whatever
+ * else it was waiting for is dropped, and a location list over it closes.
+ */
+export function armChartAssignment(chart: string): void {
+  clearPendingEntranceAssignment();
+  ui.highlightSectorMode = false;
+  closeLocationDropList();
+  ui.pendingChartAssignment = chart;
+}
+
+export function clearPendingChartAssignment(): void {
+  ui.pendingChartAssignment = null;
+}
+
+/** Closing the menu takes back the question it asked. */
+export function toggleChartMenu(): void {
+  ui.chartMenuOpen = !ui.chartMenuOpen;
+  if (!ui.chartMenuOpen) clearPendingChartAssignment();
 }
 
 export function noteDungeonDoorRecorded(): void {
@@ -238,6 +271,7 @@ export function openLocationDropList(areaName: string, targetKind: "sector" | "a
     closeLocationDropList();
     return;
   }
+  clearPendingChartAssignment();
   ui.locationDropList = { areaName, targetKind, x, y };
 }
 
@@ -247,6 +281,7 @@ export function openAllLocationsList(): void {
     closeLocationDropList();
     return;
   }
+  clearPendingChartAssignment();
   ui.locationDropList = { areaName: "", targetKind: "all", x: 0, y: 0 };
 }
 
@@ -256,6 +291,7 @@ export function openAllEntrancesList(): void {
     closeLocationDropList();
     return;
   }
+  clearPendingChartAssignment();
   ui.locationDropList = { areaName: "", targetKind: "all-entrances", x: 0, y: 0 };
 }
 
@@ -312,5 +348,6 @@ export function setHighlightSectorMode(active: boolean): void {
 }
 
 export function toggleHighlightSectorMode(): void {
+  clearPendingChartAssignment();
   ui.highlightSectorMode = !ui.highlightSectorMode;
 }

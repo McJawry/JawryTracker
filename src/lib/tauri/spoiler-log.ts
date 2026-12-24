@@ -1,12 +1,13 @@
 // Loads a spoiler log as the run: the seed's settings, its entrances, its
-// hints and the items its playthrough finds, recorded the way the trackers
-// record them by hand. Reading the file apart from applying it, so the caller can say which
+// hints, the items its playthrough finds and where those charts lead, recorded
+// the way the trackers record them by hand. Reading the file apart from applying it, so the caller can say which
 // seed it is about to replace the run with before anything changes.
 import { readTextFile } from "@tauri-apps/plugin-fs";
 import { WWRSphereEngine } from "$lib/logic";
 import { getHintNotes, parseSpoilerLog, type SpoilerLog } from "$lib/logic/spoiler-log";
 import { hintNotes, updateHintsFromNotes } from "$lib/state/hints.svelte";
 import { recordFoundItem } from "$lib/logic/assignment";
+import { areChartsRandomized, assignChartToSector, isChartAcquired, sectorKey } from "$lib/logic/chart-tracking";
 import { loadReferenceData } from "$lib/logic/data-loading";
 import { clearDeadLocations } from "$lib/logic/dead-locations";
 import { connectEntrance, getShuffledEntrances } from "$lib/logic/entrances";
@@ -106,6 +107,18 @@ function markPotionShopJellies(log: SpoilerLog): void {
   setCheckedMany(BLUE_CHU_JELLY_SECTORS.map((sector, index) => `blue-chu-jelly:${sector}:${index}`).slice(0, needed), true);
 }
 
+/**
+ * The islands of the charts the playthrough finds. Not of the others: a
+ * chart's island is only known by having it.
+ */
+function assignFoundCharts(log: SpoilerLog): void {
+  if (!areChartsRandomized()) return;
+  log.charts.forEach(({ chart, island }) => {
+    const sector = data.sectors.find((candidate) => sectorKey(candidate) === sectorKey(island));
+    if (sector && isChartAcquired(chart)) assignChartToSector(chart, sector);
+  });
+}
+
 /** Replaces the run with the log's. */
 export async function applySpoilerLog(log: SpoilerLog): Promise<{ ok: boolean; message: string }> {
   // The Settings window, where this runs, never loads the reference data -
@@ -143,6 +156,8 @@ export async function applySpoilerLog(log: SpoilerLog): Promise<{ ok: boolean; m
     const known = locationsByName.get(normalize(location));
     if (!known || !recordFoundItem(toTrackerItem(item), known)) missed.push(`${item} at ${location}`);
   });
+
+  assignFoundCharts(log);
 
   // Last, once everything it reads from is in: the marks, the entrances and
   // what has been found.

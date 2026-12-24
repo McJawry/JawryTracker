@@ -6,7 +6,8 @@
   // (which makes it - and its sector - pulse purple).
   //
   // It also carries the area's entrance list, the way the randomizer's tracker
-  // puts Locations and Entrances behind one button each on the same panel.
+  // puts Locations and Entrances behind one button each on the same panel -
+  // and, in a seed that shuffles the charts, which one leads to this island.
   import { getAreaFromLocation } from "$lib/logic/data-loading";
   import {
     getAllListedLocations,
@@ -31,10 +32,20 @@
     isEntranceRecordedDirectly,
     type TrackerEntrance
   } from "$lib/logic/entrances";
+  import {
+    areChartsRandomized,
+    assignChartToSector,
+    clearChartAssignment,
+    getChartForSector,
+    getChartShortName,
+    getSectorCharts,
+    getSectorForChart,
+    isChartAcquired
+  } from "$lib/logic/chart-tracking";
   import { isSphereExitTraversable } from "$lib/logic/sphere-calculation";
   import { clearLocations, toggleLocationChecked } from "$lib/logic/locations";
   import { getFoolishMarkName, toggleFoolishMark } from "$lib/logic/foolish-marks";
-  import { trackerAreaImage } from "$lib/logic/tracker-images";
+  import { trackerAreaImage, trackerAsset } from "$lib/logic/tracker-images";
   import { itemImage } from "$lib/logic/images";
   import { WWRSphereEngine } from "$lib/logic";
   import { settings } from "$lib/state/settings.svelte";
@@ -77,7 +88,7 @@
     onAssignRequest: (location: string) => void;
   } = $props();
 
-  type DropListView = "locations" | "entrances" | "targets";
+  type DropListView = "locations" | "entrances" | "targets" | "charts";
   const showingAllEntrances = $derived(targetKind === "all-entrances");
   let view = $state<DropListView>("locations");
   let filter = $state("");
@@ -111,6 +122,21 @@
     // Forsaken Fortress sector has no doors, while the fortress under the map
     // has its boss door.
     return getEntrancesForArea(targetKind === "sector" ? getSectorAreaName(areaName) : areaName);
+  });
+  // Which chart leads here, where the seed shuffles them: the one recorded,
+  // and the ones it could still be. Lowest number first, as the chart menu.
+  const hasChart = $derived(targetKind === "sector" && areChartsRandomized());
+  const sectorChart = $derived(hasChart ? getChartForSector(areaName) : "");
+  const chartChoices = $derived(
+    view !== "charts"
+      ? []
+      : getSectorCharts()
+          .filter((entry) => entry.chart === sectorChart || !getSectorForChart(entry.chart))
+          .sort((first, second) => Number(first.isTriforce) - Number(second.isTriforce) || first.number - second.number)
+  );
+  // The list can be handed another area while it is open, one with no chart.
+  $effect(() => {
+    if (view === "charts" && !hasChart) view = "locations";
   });
   // Ho Ho and Blue Chu markers for this sector, clickable here rather than
   // on the map itself.
@@ -210,6 +236,13 @@
     setView("entrances");
   }
 
+  /** Clicking the chart that is already recorded here takes it off again. */
+  function chooseChart(chart: string) {
+    if (chart === sectorChart) clearChartAssignment(chart);
+    else assignChartToSector(chart, areaName);
+    setView("locations");
+  }
+
   function clearEntrance(entrance: TrackerEntrance) {
     disconnectEntrance(entrance);
   }
@@ -232,7 +265,7 @@
       setView("entrances");
       return;
     }
-    if (view === "entrances") {
+    if (view === "entrances" || view === "charts") {
       setView("locations");
       return;
     }
@@ -256,7 +289,7 @@
 <!-- A sector with nothing to list still opens when it has Ho Ho or Blue Chu
      markers: this list is the only place they can be marked, and a sector the
      seed leaves no checks in would otherwise keep them unmarkable all run. -->
-{#if allLocations.length || entrances.length || markerIcons.length}
+{#if allLocations.length || entrances.length || markerIcons.length || hasChart}
   <div class="location-drop-list" oncontextmenu={handleContextMenu}>
     <!-- The area's own artwork, half-transparent, so you can still tell
          which sector you're inside while reading the list. -->
@@ -267,9 +300,23 @@
       <button type="button" class="location-drop-action" onclick={onClose}>&times; Close</button>
       {#if view === "targets"}
         <button type="button" class="location-drop-action" onclick={() => setView("entrances")}>&larr; Back</button>
-      {:else if entrances.length && !showingAllEntrances}
+      {:else if entrances.length && !showingAllEntrances && view !== "charts"}
         <button type="button" class="location-drop-action" onclick={() => setView(view === "locations" ? "entrances" : "locations")}>
           {view === "locations" ? "Entrances" : "Locations"}
+        </button>
+      {/if}
+      {#if hasChart && view !== "targets"}
+        <button
+          type="button"
+          class="location-drop-action"
+          title={view === "charts"
+            ? "Back to the locations"
+            : sectorChart
+              ? `${sectorChart} leads here - click to change it`
+              : "Set which chart leads to this island"}
+          onclick={() => setView(view === "charts" ? "locations" : "charts")}
+        >
+          {view === "charts" ? "← Back" : `Chart: ${sectorChart ? getChartShortName(sectorChart) : "?"}`}
         </button>
       {/if}
       {#if markerIcons.length}
@@ -286,7 +333,7 @@
 
     <!-- Entrance lists only: a location list rarely outgrows the map area, so
          a filter there is a row of chrome for nothing. -->
-    {#if view !== "locations" || showingEverything}
+    {#if (view !== "locations" && view !== "charts") || showingEverything}
       <label class="location-drop-filter">
         <span>Filter:</span>
         <input type="text" bind:value={filter} spellcheck="false" autocomplete="off" />
@@ -386,6 +433,30 @@
           </div>
         {/each}
       </div>
+    {:else if view === "charts"}
+      <p class="entrance-drop-prompt">Which chart leads to {areaName}?</p>
+      <div class="chart-drop-grid">
+        {#each chartChoices as entry (entry.chart)}
+          {@const held = isChartAcquired(entry.chart)}
+          <button
+            type="button"
+            class="chart-cell"
+            class:armed={entry.chart === sectorChart}
+            title={entry.chart === sectorChart ? `${entry.chart} - click to take it off this island` : entry.chart}
+            onclick={() => chooseChart(entry.chart)}
+          >
+            <span class="chart-cell-icon">
+              <img
+                src={held
+                  ? trackerAsset(entry.isTriforce ? "Triforce Chart Open" : "Treasure Chart Open")
+                  : itemImage(entry.chart)}
+                alt={entry.chart}
+              />
+              <span class="chart-cell-number">{entry.number}</span>
+            </span>
+          </button>
+        {/each}
+      </div>
     {:else if selectedEntrance}
       <p class="entrance-drop-prompt">Where did {getEntranceSourceLabel(selectedEntrance)} lead to?</p>
       <div class="location-drop-column entrance-drop-column">
@@ -442,7 +513,19 @@
     flex: none;
   }
 
+  /* The chart menu's cells, seven to a row as there, over the island's art. */
+  .chart-drop-grid {
+    position: relative;
+    z-index: 1;
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    grid-auto-rows: 40px;
+    gap: 4px;
+  }
+
   .entrance-drop-prompt {
+    position: relative;
+    z-index: 1;
     margin: 0;
     padding: 2px 6px 4px;
     font-size: 13px;

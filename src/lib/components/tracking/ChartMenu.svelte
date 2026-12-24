@@ -8,21 +8,39 @@
   // hint, or click it while a location is armed to record that the chart was
   // found there. Left-click with nothing armed marks it as held, which swaps
   // the closed chart for the opened one.
-  import { getSectorCharts, isChartAcquired, toggleChartAcquired } from "$lib/logic/chart-tracking";
+  //
+  // In a seed that shuffles the charts the islands are not known, so the menu
+  // is a list by number instead, and clicking a chart also asks the map which
+  // island it leads to (ui.pendingChartAssignment). A left click there never
+  // gives a chart up: right-click does, taking its island along.
+  import {
+    areChartsRandomized,
+    getSectorCharts,
+    getSectorForChart,
+    isChartAcquired,
+    setChartAcquired,
+    toggleChartAcquired
+  } from "$lib/logic/chart-tracking";
   import { trackerAsset } from "$lib/logic/tracker-images";
   import { itemImage } from "$lib/logic/images";
   import { settings, saveSettings } from "$lib/state/settings.svelte";
-  import { ui, clearPendingLocationForItemAssignment } from "$lib/state/ui.svelte";
-  import { answerArmedLocation } from "$lib/logic/assignment";
+  import {
+    ui,
+    armChartAssignment,
+    clearPendingChartAssignment,
+    clearPendingLocationForItemAssignment
+  } from "$lib/state/ui.svelte";
+  import { askWhereChartLeads, answerArmedLocation } from "$lib/logic/assignment";
   import { beginItemDrag } from "$lib/logic/item-drag";
 
   const charts = $derived(getSectorCharts());
+  const randomized = $derived(areChartsRandomized());
   // Sea-chart order is the default: the grid is the map, so a cell's position
   // is itself the answer. Sorting by number turns it into a checklist for
   // "which chart numbers am I still missing", which is the other way people
-  // read them.
+  // read them - and the only one while the charts are shuffled.
   const ordered = $derived(
-    settings.chartSortByNumber
+    randomized || settings.chartSortByNumber
       ? [...charts].sort(
           (first, second) =>
             Number(first.isTriforce) - Number(second.isTriforce) || first.number - second.number
@@ -45,6 +63,19 @@
       // grid does - or moves it there, if it was recorded somewhere already.
       // assignment.ts disarms the location itself.
       answerArmedLocation(chart, ui.pendingLocationForItemAssignment);
+      // Just found, so the next thing to know is where it leads. Still armed
+      // means it isn't recorded yet: the card picker has a question of its own
+      // first, and asks this one after.
+      if (!ui.pendingLocationForItemAssignment) askWhereChartLeads(chart);
+      return;
+    }
+    if (randomized) {
+      if (ui.pendingChartAssignment === chart) {
+        clearPendingChartAssignment();
+        return;
+      }
+      if (!isChartAcquired(chart)) setChartAcquired(chart, true);
+      armChartAssignment(chart);
       return;
     }
     toggleChartAcquired(chart);
@@ -57,7 +88,28 @@
       clearPendingLocationForItemAssignment();
       return;
     }
+    if (randomized) {
+      if (ui.pendingChartAssignment === chart) clearPendingChartAssignment();
+      if (isChartAcquired(chart)) setChartAcquired(chart, false);
+      return;
+    }
     toggleChartAcquired(chart);
+  }
+
+  /** The island under a chart: its own, or the one found for it - "?" while held without. */
+  function getCaption(entry: { chart: string; sector: string }): string {
+    if (!randomized) return entry.sector;
+    return getSectorForChart(entry.chart) || (isChartAcquired(entry.chart) ? "?" : "");
+  }
+
+  function getTitle(entry: { chart: string; sector: string }): string {
+    if (!randomized) return `${entry.chart} - ${entry.sector}`;
+    if (ui.pendingChartAssignment === entry.chart) return `Click the island ${entry.chart} leads to - click again to skip`;
+    const sector = getSectorForChart(entry.chart);
+    if (sector) return `${entry.chart} - ${sector} - click to move, right-click to clear`;
+    return isChartAcquired(entry.chart)
+      ? `${entry.chart} - click to set its island, right-click to clear`
+      : `${entry.chart} - click when you have it, then click its island`;
   }
 
   let hovered: string | null = $state(null);
@@ -67,20 +119,24 @@
   <!-- Beside the charts rather than above them: the row above holds the
        toolbar buttons, and a control sitting against them was easy to hit by
        accident. -->
-  <label class="chart-menu-sort" title="Order the charts by their number instead of by where they sit on the map">
-    <input type="checkbox" bind:checked={settings.chartSortByNumber} onchange={saveSettings} />
-    <span>Sort by number</span>
-  </label>
+  {#if !randomized}
+    <label class="chart-menu-sort" title="Order the charts by their number instead of by where they sit on the map">
+      <input type="checkbox" bind:checked={settings.chartSortByNumber} onchange={saveSettings} />
+      <span>Sort by number</span>
+    </label>
+  {/if}
 
   <div class="chart-menu-grid">
     {#each ordered as entry (entry.sector)}
       {@const acquired = isChartAcquired(entry.chart)}
+      {@const caption = getCaption(entry)}
       <button
         type="button"
         class="chart-cell"
         class:acquired
         class:glow={ui.pendingLocationForItemAssignment !== null && hovered === entry.chart}
-        title="{entry.chart} - {entry.sector}"
+        class:armed={ui.pendingChartAssignment === entry.chart}
+        title={getTitle(entry)}
         onpointerdown={(event) => beginItemDrag(entry.chart, event, () => handleClick(entry.chart), chartImage(entry))}
         oncontextmenu={(event) => handleRightClick(event, entry.chart)}
         onmouseenter={() => (hovered = entry.chart)}
@@ -90,7 +146,7 @@
           <img src={chartImage(entry)} alt={entry.chart} />
           <span class="chart-cell-number">{entry.number}</span>
         </span>
-        <span class="chart-cell-sector">{entry.sector}</span>
+        <span class="chart-cell-sector" class:unknown={caption === "?"}>{caption}</span>
       </button>
     {/each}
   </div>
