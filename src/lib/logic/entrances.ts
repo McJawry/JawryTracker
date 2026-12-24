@@ -731,7 +731,7 @@ function getOppositeEdge(edge: string): string {
  * is the entrance's own way back - unless that one is recorded, which makes it
  * an end of some other passage.
  */
-function getCoupledEdge(edge: string): string {
+export function getCoupledEdge(edge: string): string {
   if (data.sphereOptions?.decouple_entrances) return "";
   const { destinations, claimed } = getResolvedConnections();
   if (!destinations.has(edge)) {
@@ -761,6 +761,7 @@ export function isEntranceUseless(entrance: TrackerEntrance): boolean {
   return sphere.uselessEntrances.length > 0 && sphere.uselessEntrances.some(getUselessMarkTest(entrance));
 }
 
+/** This entrance alone. setPathUseless (useless-chains.ts) takes what leads to it along. */
 export function setEntranceUseless(entrance: TrackerEntrance, useless: boolean): void {
   if (isEntranceUseless(entrance) === useless) return;
   const covers = getUselessMarkTest(entrance);

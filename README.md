@@ -211,6 +211,12 @@ toggles it, and right-clicking it starts recording an item.
     entrance useless in one go.
   - With coupled entrances, both sides are marked. With decoupled entrances, only the one you
     marked is.
+  - The mark carries back along the path you recorded: the entrance that led there is marked too,
+    then the one that led to that, and so on. It stops at a place that still has a location to
+    check or another entrance that isn't marked. Bringing an entrance back brings those back too.
+  - A path you record later that leads straight to a useless entrance is marked by itself, when
+    there's nothing else left where it comes out. Changing or forgetting that path brings the
+    entrance back.
   - After you choose where an entrance led, **Go to exit area →** opens the entrance list of the
     island or dungeon you came out in. It isn't shown when the exit's own entrances are already in
     the list you have open, as they are for a house, cave or boss arena.
@@ -222,10 +228,10 @@ toggles it, and right-clicking it starts recording an item.
   - A room's **Exit** is the way out of it. Coming out of Rose's House onto Outset is
     `Outset Rose's House Exit`. These are only listed when entrances are decoupled.
   - Click an exit to set which entrance leads there, or to change it. Entrances you can reach come
-    first, and ones you've already recorded as leading somewhere else aren't offered. Right-click an entrance there to pick it
-    and mark it useless. The **x** next to an exit forgets the path.
+    first, and ones you've already recorded as leading somewhere else aren't offered. Right-click
+    an entrance there to pick it and mark it useless. The **x** next to an exit forgets the path.
   - Hover an exit for the way to the entrance that leads there. Right-click it to mark that
-    entrance useless.
+    entrance useless, along with the ones that led to it.
 - **Chart: ?** sets which chart leads to the island, when [charts are randomized](#charts).
 - Ho Ho and Blue Chu markers for a sector are marked here, even on sectors with no locations.
 - Clicking **x Close**, pressing **Escape** on the keyboard or your mouse's back button goes back a step, then closes the list.

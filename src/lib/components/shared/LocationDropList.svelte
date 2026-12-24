@@ -21,10 +21,6 @@
     isLocationMarked
   } from "$lib/logic/locations";
   import {
-    connectEntrance,
-    connectExit,
-    disconnectEntrance,
-    disconnectExit,
     getDoorSideLabel,
     getEntranceDescription,
     getEntranceListLabel,
@@ -40,7 +36,6 @@
     isEntranceConnected,
     isEntranceRecordedDirectly,
     isEntranceUseless,
-    setEntranceUseless,
     type TrackerEntrance,
     type TrackerExit
   } from "$lib/logic/entrances";
@@ -55,6 +50,13 @@
     isChartAcquired
   } from "$lib/logic/chart-tracking";
   import { isSphereExitTraversable } from "$lib/logic/sphere-calculation";
+  import {
+    forgetPath,
+    forgetPathToExit,
+    recordPath,
+    recordPathToExit,
+    setPathUseless
+  } from "$lib/logic/useless-chains";
   import { clearLocations, toggleLocationChecked } from "$lib/logic/locations";
   import { getFoolishMarkName, toggleFoolishMark } from "$lib/logic/foolish-marks";
   import { trackerAreaImage, trackerAsset } from "$lib/logic/tracker-images";
@@ -327,7 +329,7 @@
   function chooseTarget(target: TrackerEntrance) {
     if (!selectedEntrance) return;
     const entrance = selectedEntrance;
-    connectEntrance(entrance, target);
+    recordPath(entrance, target);
     setView("entrances");
     justRecorded = entrance;
   }
@@ -340,8 +342,8 @@
   /** The entrance that leads to the exit - and, right-clicked, is useless. */
   function chooseSource(source: TrackerEntrance, useless = false) {
     if (!selectedExit || (useless && ui.itemDrag)) return;
-    connectExit(selectedExit, source);
-    if (useless) setEntranceUseless(source, true);
+    recordPathToExit(selectedExit, source);
+    if (useless) setPathUseless(source, true);
     setView("entrances");
   }
 
@@ -354,10 +356,13 @@
     entranceColumn?.scrollTo(0, 0);
   }
 
-  /** Right-clicking an entrance crosses it out as useless, and again brings it back. */
+  /**
+   * Right-clicking an entrance crosses it out as useless, and again brings it
+   * back. What only led to it goes with it (useless-chains.ts).
+   */
   function toggleUseless(entrance: TrackerEntrance) {
     if (ui.itemDrag) return;
-    setEntranceUseless(entrance, !isEntranceUseless(entrance));
+    setPathUseless(entrance, !isEntranceUseless(entrance));
     // The row has just moved out from under the pointer, which is not
     // something it hears about.
     hideRequirementTooltip();
@@ -369,7 +374,7 @@
     if (!selectedEntrance || ui.itemDrag) return;
     const entrance = selectedEntrance;
     chooseTarget(target);
-    setEntranceUseless(entrance, true);
+    setPathUseless(entrance, true);
   }
 
   /** Clicking the chart that is already recorded here takes it off again. */
@@ -380,7 +385,7 @@
   }
 
   function clearEntrance(entrance: TrackerEntrance) {
-    disconnectEntrance(entrance);
+    forgetPath(entrance);
   }
 
   /**
@@ -577,7 +582,7 @@
                 type="button"
                 class="location-drop-action entrance-drop-clear"
                 title="Forget which entrance leads here"
-                onclick={() => disconnectExit(exit)}>&times;</button
+                onclick={() => forgetPathToExit(exit)}>&times;</button
               >
             {/if}
           </div>
