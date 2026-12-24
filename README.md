@@ -85,6 +85,7 @@ The tracker is split into sections: **Control Panel**, **Main Tracker**, **Spher
 | **Clear dead** | Checks off every location that can't hold anything the seed needs (see [Clear dead](#clear-dead) below). One undo puts them all back, and the tooltip lists what the last press cleared. |
 | Ho Ho / Blue Chu checkboxes | Show or hide the Old Man Ho Ho and Blue Chu Jelly markers on the map, when the seed tracks them. |
 | **Mark sectors leading to a required boss** | Click sectors on the map to flag them with a marker. While you're marking, sectors where the seed's entrance settings can't put a required boss are shaded and can't be clicked. The marker spins once you can open the door on that sector, and settles once the boss behind it is found. Right-click the map to stop marking. In race mode with neither dungeon nor boss entrances shuffled, the markers place themselves once your path hints settle every required boss: by naming it, or by pointing into its dungeon. Until then (two hints name the same boss, say, or one names Ganondorf) none are placed. You can still take one off by clicking it. |
+| **Showing: Entrances / Exits** | Switches what the entrance lists show, when entrances are shuffled. **Exits** turns them around: every exit, and which entrance leads to it. See [Location lists](#location-lists). |
 
 **Tracker settings (⚙️)**
 
@@ -213,6 +214,18 @@ toggles it, and right-clicking it starts recording an item.
   - After you choose where an entrance led, **Go to exit area →** opens the entrance list of the
     island or dungeon you came out in. It isn't shown when the exit's own entrances are already in
     the list you have open, as they are for a house, cave or boss arena.
+- With **Showing: Exits** picked above the map, **Entrances** becomes **Exits**, for when you've
+  forgotten how you got somewhere. It lists the area's exits as `exit <- entrance that leads to
+  it`: black when you've recorded what leads there, blue with a **?** when you haven't.
+  - An exit is always listed under the area it's normally in: Windfall's jail is under Windfall
+    Island, wherever its entrance turned out to be.
+  - A room's **Exit** is the way out of it. Coming out of Rose's House onto Outset is
+    `Outset Rose's House Exit`. These are only listed when entrances are decoupled.
+  - Click an exit to set which entrance leads there, or to change it. Entrances you can reach come
+    first, and ones you've already recorded as leading somewhere else aren't offered. Right-click an entrance there to pick it
+    and mark it useless. The **x** next to an exit forgets the path.
+  - Hover an exit for the way to the entrance that leads there. Right-click it to mark that
+    entrance useless.
 - **Chart: ?** sets which chart leads to the island, when [charts are randomized](#charts).
 - Ho Ho and Blue Chu markers for a sector are marked here, even on sectors with no locations.
 - Clicking **x Close**, pressing **Escape** on the keyboard or your mouse's back button goes back a step, then closes the list.

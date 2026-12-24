@@ -103,6 +103,12 @@ export const ui: {
    */
   highlightSectorMode: boolean;
   /**
+   * The entrance lists read the other way round: the exits, each with the
+   * entrance that leads to it. Starts off every time - it is for looking
+   * something up, not a way of tracking.
+   */
+  showExits: boolean;
+  /**
    * The entrance the pointer is over, shown as its vanilla wiring - what that
    * door would have been without entrance randomizer. Mirrors upstream's
    * tracker_display_current_entrance, which writes it beside the map.
@@ -138,6 +144,7 @@ export const ui: {
   requirementTooltip: null,
   markStartingMode: readMarkStartingMode(),
   highlightSectorMode: false,
+  showExits: false,
   hoveredRowName: "",
   itemCardPicker: null,
   itemCardPickerTarget: null,
@@ -345,6 +352,10 @@ export function clearHoveredRowName(): void {
 
 export function setHighlightSectorMode(active: boolean): void {
   ui.highlightSectorMode = active;
+}
+
+export function setShowExits(showExits: boolean): void {
+  ui.showExits = showExits;
 }
 
 export function toggleHighlightSectorMode(): void {

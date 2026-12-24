@@ -14,6 +14,7 @@
   import TrackingMiscTrackers from "./TrackingMiscTrackers.svelte";
   import TrackingSummaryPanel from "./TrackingSummaryPanel.svelte";
   import LocationDropList from "$lib/components/shared/LocationDropList.svelte";
+  import EntranceListToggle from "$lib/components/map/EntranceListToggle.svelte";
   import { data } from "$lib/state/data.svelte";
   import { ui, closeLocationDropList, armLocationForItemAssignment } from "$lib/state/ui.svelte";
 
@@ -66,6 +67,7 @@
   <!-- A race host's view buttons take the rest of the toolbar's row, over the map. -->
   <div class="main-tracker-toolbar-row">
     <MapToolbar />
+    <EntranceListToggle />
     <RaceViewSwitcher />
   </div>
 

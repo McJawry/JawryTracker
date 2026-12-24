@@ -11,7 +11,7 @@
   import { getSphereBoardAnalysis } from "$lib/logic/sphere-worker-client.svelte";
   import { getAvailableLocations, isLocationAccessible, isLocationMarked } from "$lib/logic/locations";
   import { hasShuffledEntrances } from "$lib/logic/entrances";
-  import { openAllEntrancesList, openAllLocationsList } from "$lib/state/ui.svelte";
+  import { openAllEntrancesList, openAllLocationsList, ui } from "$lib/state/ui.svelte";
 
   const knowledge = $derived(getSphereTrackingKnowledge());
 
@@ -58,10 +58,10 @@
       <button
         type="button"
         class="tracking-summary-action"
-        title="List every entrance in the seed, from every area"
+        title="List every {ui.showExits ? 'exit' : 'entrance'} in the seed, from every area"
         onclick={openAllEntrancesList}
       >
-        View all<br />entrances
+        View all<br />{ui.showExits ? "exits" : "entrances"}
       </button>
     {/if}
   </div>

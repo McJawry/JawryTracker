@@ -7,7 +7,8 @@
   // entrance crosses it out as useless instead.
   //
   // It also carries the area's entrance list, the way the randomizer's tracker
-  // puts Locations and Entrances behind one button each on the same panel -
+  // puts Locations and Entrances behind one button each on the same panel - or
+  // its exits and what leads to them (components/map/EntranceListToggle.svelte) -
   // and, in a seed that shuffles the charts, which one leads to this island.
   import { getAreaFromLocation } from "$lib/logic/data-loading";
   import {
@@ -21,20 +22,27 @@
   } from "$lib/logic/locations";
   import {
     connectEntrance,
+    connectExit,
     disconnectEntrance,
+    disconnectExit,
+    getDoorSideLabel,
     getEntranceDescription,
     getEntranceListLabel,
     getEntranceSourceLabel,
     getAllListedEntrances,
     getEntrancesForArea,
     getExitAreaCell,
+    getExitListLabel,
+    getExits,
+    getSourceEntrances,
     getSectorAreaName,
     getTargetEntrances,
     isEntranceConnected,
     isEntranceRecordedDirectly,
     isEntranceUseless,
     setEntranceUseless,
-    type TrackerEntrance
+    type TrackerEntrance,
+    type TrackerExit
   } from "$lib/logic/entrances";
   import {
     areChartsRandomized,
@@ -57,7 +65,7 @@
   import { getStaticSectorIcons } from "$lib/logic/map-icons";
   import MapIcon from "$lib/components/map/MapIcon.svelte";
   import { openLocationDropList, ui } from "$lib/state/ui.svelte";
-  import { onDestroy } from "svelte";
+  import { onDestroy, untrack } from "svelte";
   import { dropDraggedItemOnLocation } from "$lib/logic/item-drag";
   import {
     showRequirementTooltip,
@@ -92,11 +100,14 @@
     onAssignRequest: (location: string) => void;
   } = $props();
 
-  type DropListView = "locations" | "entrances" | "targets" | "charts";
+  type DropListView = "locations" | "entrances" | "targets" | "sources" | "charts";
   const showingAllEntrances = $derived(targetKind === "all-entrances");
   let view = $state<DropListView>("locations");
   let filter = $state("");
   let selectedEntrance = $state<TrackerEntrance | null>(null);
+  let selectedExit = $state<TrackerEntrance | null>(null);
+  /** Choosing the other end of a path, from either side of it. */
+  const pickingEnd = $derived(view === "targets" || view === "sources");
   /** The entrance whose exit was just chosen, until the list moves on. */
   let justRecorded = $state<TrackerEntrance | null>(null);
   let entranceColumn = $state<HTMLElement | null>(null);
@@ -115,6 +126,18 @@
     clearHoveredRowName();
   });
 
+  // Switched between entrances and exits: the same view, read the other way
+  // round. A choice half made belongs to the one it was started from.
+  $effect(() => {
+    ui.showExits;
+    untrack(() => {
+      if (pickingEnd) setView("entrances");
+      justRecorded = null;
+      hideRequirementTooltip();
+      clearHoveredRowName();
+    });
+  });
+
   // Both whole-game lists share everything except which half they show: no
   // area artwork behind them, no Clear All, no sector markers.
   const showingEverything = $derived(targetKind === "all" || showingAllEntrances);
@@ -127,6 +150,13 @@
     if (showingEverything) return [];
     return getCellEntrances(areaName, targetKind as "sector" | "area");
   });
+  const exits = $derived.by(() => {
+    if (!ui.showExits || targetKind === "all") return [];
+    if (showingAllEntrances) return getExits();
+    return getExits(targetKind === "sector" ? getSectorAreaName(areaName) : areaName);
+  });
+  /** Whether there is anything to switch to from the locations. */
+  const hasEntranceList = $derived((ui.showExits ? exits : entrances).length > 0);
   // Where the exit just chosen leads on to. Asked of what is recorded, so
   // undoing or forgetting the path takes the button away with it. Null too for
   // an area with nothing in its list to go and see.
@@ -190,10 +220,35 @@
     ...matchingEntrances.filter((entrance) => !uselessEntrances.has(entrance)),
     ...uselessEntrances
   ]);
+  // An exit is crossed out with the entrance that leads to it.
+  const isExitUseless = ({ source }: TrackerExit) => Boolean(source && isEntranceUseless(source));
+  const exitList = $derived.by(() => {
+    const rows = exits.map((row) => ({ ...row, label: getExitListLabel(row), useless: isExitUseless(row) }));
+    const matching = filter
+      ? rows.filter((row) => matches(row.label) || matches(row.exit.name) || matches(row.source?.name ?? ""))
+      : rows;
+    return [...matching.filter((row) => !row.useless), ...matching.filter((row) => row.useless)];
+  });
   const targets = $derived.by(() => {
     if (!selectedEntrance) return [];
     const pool = getTargetEntrances(selectedEntrance);
     return filter ? pool.filter((target) => matches(target.name) || matches(target.connected)) : pool;
+  });
+  // The one recorded, then the ones you could have walked through: with every
+  // pool mixed they are a few among a hundred and more. Crossed-out ones last,
+  // as in the entrance list.
+  const sources = $derived.by(() => {
+    if (!selectedExit) return [];
+    const rows = getSourceEntrances(selectedExit)
+      .map((source) => {
+        const current = isEntranceConnected(source);
+        const reachable = isSphereExitTraversable(source.parent, source.connected);
+        const useless = isEntranceUseless(source);
+        const rank = current ? 0 : useless ? 3 : reachable ? 1 : 2;
+        return { source, label: getDoorSideLabel(source), current, reachable, useless, rank };
+      })
+      .filter((row) => !filter || matches(row.label) || matches(row.source.name));
+    return rows.sort((first, second) => first.rank - second.rank);
   });
 
   // Same column rule as before: fill down to 13 rows, then add a column, to
@@ -211,6 +266,7 @@
     filter = "";
     justRecorded = null;
     if (next !== "targets") selectedEntrance = null;
+    if (next !== "sources") selectedExit = null;
   }
 
   function handleContextMenu(event: MouseEvent) {
@@ -276,6 +332,19 @@
     justRecorded = entrance;
   }
 
+  function openSources(exit: TrackerEntrance) {
+    setView("sources");
+    selectedExit = exit;
+  }
+
+  /** The entrance that leads to the exit - and, right-clicked, is useless. */
+  function chooseSource(source: TrackerEntrance, useless = false) {
+    if (!selectedExit || (useless && ui.itemDrag)) return;
+    connectExit(selectedExit, source);
+    if (useless) setEntranceUseless(source, true);
+    setView("entrances");
+  }
+
   /** On to the area the exit is in, at its entrances - the next one to walk through is there. */
   function goToExitArea(event: MouseEvent) {
     if (!exitArea) return;
@@ -328,7 +397,7 @@
   }
 
   function handleEscape() {
-    if (view === "targets") {
+    if (pickingEnd) {
       setView("entrances");
       return;
     }
@@ -356,7 +425,7 @@
 <!-- A sector with nothing to list still opens when it has Ho Ho or Blue Chu
      markers: this list is the only place they can be marked, and a sector the
      seed leaves no checks in would otherwise keep them unmarkable all run. -->
-{#if allLocations.length || entrances.length || markerIcons.length || hasChart}
+{#if allLocations.length || entrances.length || exits.length || markerIcons.length || hasChart}
   <div class="location-drop-list" oncontextmenu={handleContextMenu}>
     <!-- The area's own artwork, half-transparent, so you can still tell
          which sector you're inside while reading the list. -->
@@ -365,11 +434,11 @@
     {/if}
     <div class="location-drop-title">
       <button type="button" class="location-drop-action" onclick={onClose}>&times; Close</button>
-      {#if view === "targets"}
+      {#if pickingEnd}
         <button type="button" class="location-drop-action" onclick={() => setView("entrances")}>&larr; Back</button>
-      {:else if entrances.length && !showingAllEntrances && view !== "charts"}
+      {:else if (hasEntranceList || view === "entrances") && !showingAllEntrances && view !== "charts"}
         <button type="button" class="location-drop-action" onclick={() => setView(view === "locations" ? "entrances" : "locations")}>
-          {view === "locations" ? "Entrances" : "Locations"}
+          {view !== "locations" ? "Locations" : ui.showExits ? "Exits" : "Entrances"}
         </button>
       {/if}
       {#if exitArea}
@@ -382,7 +451,7 @@
           Go to exit area &rarr;
         </button>
       {/if}
-      {#if hasChart && view !== "targets"}
+      {#if hasChart && !pickingEnd}
         <button
           type="button"
           class="location-drop-action"
@@ -472,6 +541,48 @@
           </div>
         {/each}
       </div>
+    {:else if view === "entrances" && ui.showExits}
+      {#if !exits.length}
+        <p class="location-drop-empty">No exits here.</p>
+      {/if}
+      <div class="location-drop-column entrance-drop-column">
+        {#each exitList as { exit, source, label, useless } (exit.name)}
+          <div class="entrance-drop-row">
+            <!-- Right-clicking is for the entrance that leads here, so it does
+                 nothing until there is one. -->
+            <button
+              type="button"
+              class="location-drop-option entrance-drop-option"
+              class:entrance-known={source !== null}
+              class:entrance-useless={useless}
+              title={!source
+                ? `${exit.name} - click to set which entrance leads here`
+                : `${exit.name}, reached from ${source.name} - ${useless ? "marked useless, right-click to bring it back" : "right-click to mark that entrance useless"}`}
+              onclick={() => openSources(exit)}
+              oncontextmenu={() => source && toggleUseless(source)}
+              onmouseenter={(event) => {
+                showHoveredRowName(getEntranceDescription(exit));
+                // How to get to the entrance that leads here, and through it.
+                if (source) showRequirements(event, source.name, "entrance");
+              }}
+              onmouseleave={() => {
+                clearHoveredRowName();
+                hideRequirementTooltip();
+              }}
+            >
+              <span class="location-drop-name">{label}</span>
+            </button>
+            {#if source}
+              <button
+                type="button"
+                class="location-drop-action entrance-drop-clear"
+                title="Forget which entrance leads here"
+                onclick={() => disconnectExit(exit)}>&times;</button
+              >
+            {/if}
+          </div>
+        {/each}
+      </div>
     {:else if view === "entrances"}
       <div class="location-drop-column entrance-drop-column" bind:this={entranceColumn}>
         {#each entranceList as entrance (entrance.name)}
@@ -553,6 +664,26 @@
             onmouseleave={clearHoveredRowName}
           >
             <span class="location-drop-name">{target.connected}</span>
+          </button>
+        {/each}
+      </div>
+    {:else if selectedExit}
+      <p class="entrance-drop-prompt">Which entrance leads to {getDoorSideLabel(selectedExit)}?</p>
+      <div class="location-drop-column entrance-drop-column">
+        {#each sources as { source, label, current, reachable, useless } (source.name)}
+          <button
+            type="button"
+            class="location-drop-option entrance-drop-option"
+            class:inaccessible={!reachable}
+            class:entrance-known={current}
+            class:entrance-useless={useless}
+            title={useless ? `${source.name} - marked useless` : `${source.name} - right-click to also mark it useless`}
+            onclick={() => chooseSource(source)}
+            oncontextmenu={() => chooseSource(source, true)}
+            onmouseenter={() => showHoveredRowName(getEntranceDescription(source))}
+            onmouseleave={clearHoveredRowName}
+          >
+            <span class="location-drop-name">{label}</span>
           </button>
         {/each}
       </div>
