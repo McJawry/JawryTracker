@@ -25,9 +25,10 @@
 // nowhere, so a check behind it is never ruled out on a guess.
 import { WWRSphereEngine } from "$lib/logic";
 import { BOSS_LOCATIONS, DUNGEON_REQUIRED_BOSSES, REQUIRED_BOSS_OPTION_KEYS, TRACKED_AREAS } from "$lib/gameData";
-import { getMarkedSectors, getPathHintedBosses, getPathHintedDungeons } from "$lib/logic/boss-markers";
+import { getBossHints, getMarkedSectors, getPathHintedBosses, getPathHintedDungeons } from "$lib/logic/boss-markers";
 import { getMarkedRequiredBosses } from "$lib/logic/entrance-paths";
 import {
+  areDungeonsMixed,
   findEntranceIslands,
   getLocationRegions,
   getShuffledEntrances,
@@ -118,13 +119,50 @@ export function decideUnrequiredDungeons(input: {
   return { required, unrequired };
 }
 
-/** The bosses the seed is known to ask for: the config's list, the path hints, and the marks. */
+/**
+ * The same with dungeon or boss entrances mixed in with the rest. A boss can
+ * then stand behind no dungeon at all, and one more than the dungeon's own can
+ * stand behind another; the randomizer hands the odd ones out at random
+ * (World::setDungeonLocations). So a boss only speaks for the dungeon it's
+ * found behind when no required one could turn out to be there as well: every
+ * required boss is named and found, and none of them is behind it. Markers say
+ * nothing about dungeons here, only path hints pointing into them do.
+ */
+export function decideMixedDungeons(input: {
+  /** Each dungeon, with every boss found behind it and nothing else. */
+  dungeons: Array<{ name: string; bosses: string[] }>;
+  requiredBosses: string[];
+  requiredBossesFound: boolean;
+  hintedDungeons: string[];
+  needed: number;
+}): { required: string[]; unrequired: string[] } {
+  const { dungeons, needed } = input;
+  const bosses = new Set(input.requiredBosses.map(normalize));
+  const hinted = new Set(input.hintedDungeons.map(normalize));
+  const required = dungeons.filter((dungeon) => hinted.has(normalize(dungeon.name))).map((dungeon) => dungeon.name);
+  if (!needed || needed >= dungeons.length || required.length > needed || bosses.size > needed) return { required, unrequired: [] };
+
+  const allFound = bosses.size === needed && input.requiredBossesFound;
+  const unrequired = dungeons
+    .filter((dungeon) => {
+      if (required.includes(dungeon.name)) return false;
+      if (required.length === needed) return true;
+      return allFound && dungeon.bosses.length > 0 && dungeon.bosses.every((boss) => !bosses.has(normalize(boss)));
+    })
+    .map((dungeon) => dungeon.name);
+  return { required, unrequired };
+}
+
+/**
+ * The bosses the seed is known to ask for: the config's list, the path hints,
+ * and the marks - which have none to add once the rest name every one.
+ */
 function getKnownRequiredBosses(): string[] {
   const bosses = Object.keys(REQUIRED_BOSS_OPTION_KEYS);
   const known = new Set(bosses.filter((boss) => data.requiredBosses.has(normalize(boss))));
   // Path hints only ever point at the required bosses and Ganondorf.
   getPathHintedBosses().forEach((boss) => known.add(boss));
-  getMarkedRequiredBosses().bosses.forEach((boss) => known.add(boss));
+  if (!getBossHints().named.length) getMarkedRequiredBosses().bosses.forEach((boss) => known.add(boss));
   return [...known];
 }
 
@@ -132,41 +170,79 @@ function getDungeonFacts(): DungeonFacts[] {
   const starts = data.sphereWorld?.dungeonStarts ?? {};
   return Object.keys(DUNGEON_REQUIRED_BOSSES).map((name) => {
     const islands = findEntranceIslands(starts[normalize(name)] ?? "");
-    // Whichever heart container's arena turns out to be behind this dungeon.
-    const boss =
-      Object.keys(REQUIRED_BOSS_OPTION_KEYS).find((candidate) => {
-        const regions = getLocationRegions(BOSS_LOCATIONS[candidate] ?? "");
-        return regions.length === 1 && normalize(regions[0]) === normalize(name);
-      }) ?? "";
-    return { name, island: islands.length === 1 ? islands[0] : "", boss };
+    return { name, island: islands.length === 1 ? islands[0] : "", boss: getBossesBehind(name)[0] ?? "" };
+  });
+}
+
+/** Whichever heart containers' arenas turn out to be behind this dungeon, and nothing else. */
+function getBossesBehind(dungeon: string): string[] {
+  return Object.keys(REQUIRED_BOSS_OPTION_KEYS).filter((boss) => {
+    const regions = getLocationRegions(BOSS_LOCATIONS[boss] ?? "");
+    return regions.length === 1 && normalize(regions[0]) === normalize(dungeon);
   });
 }
 
 interface DungeonRule {
   unrequired: string[];
-  note: string;
+  /** The bosses to rule out along with them. */
+  bosses: string[];
+  notes: string[];
 }
 
+/**
+ * The dungeons race mode has left out: the ones the hints and marks settle, and
+ * the ones a "no" line names - the King of Red Lions says so on entering one
+ * ("this area is unrequired"). Old Man Ho Ho can call a dungeon foolish as well,
+ * and in race mode only ever a required one, with its boss still to beat. So
+ * a dungeon known to be required stays, whatever the line says, and a
+ * "<dungeon> foolish" line, which is how the Ho Ho puts it, doesn't count.
+ */
 function getUnrequiredDungeonRule(): DungeonRule | null {
-  if (normalize(String(data.sphereOptions.progression_dungeons ?? "")) !== "race mode") return null;
-  // A boss mixed in with the dungeons may stand behind no dungeon at all, and
-  // the randomizer then hands it to one at random - nothing here can say which.
-  const mixed = getShuffledEntrances().some(
-    (entrance) => (entrance.type === "DUNGEON" || entrance.type === "BOSS") && entrance.poolType === "MIXED"
-  );
-  if (mixed) return { unrequired: [], note: "Race mode dungeons: left alone with dungeon or boss entrances mixed" };
-
-  const needed = data.requiredBosses.size || Number(data.sphereOptions.num_required_dungeons) || 0;
+  if (!isRaceMode()) return null;
+  const needed = getRequiredBossCount();
   if (!needed) return null;
-  const { required, unrequired } = decideUnrequiredDungeons({
-    dungeons: getDungeonFacts(),
-    requiredBosses: getKnownRequiredBosses(),
-    hintedDungeons: getPathHintedDungeons(),
-    markedIslands: getMarkedSectors(),
-    needed
-  });
-  if (unrequired.length) return { unrequired, note: `Unrequired dungeons (${unrequired.join(", ")})` };
-  return { unrequired, note: `Race mode dungeons: ${required.length} of ${needed} required dungeons known` };
+
+  const facts = getDungeonFacts().map((dungeon) => ({ ...dungeon, bosses: getBossesBehind(dungeon.name) }));
+  const requiredBosses = getKnownRequiredBosses();
+  const hintedDungeons = getPathHintedDungeons();
+  const mixed = areDungeonsMixed();
+  const { required, unrequired } = mixed
+    ? decideMixedDungeons({
+        dungeons: facts,
+        requiredBosses,
+        requiredBossesFound: requiredBosses.every((boss) => getLocationRegions(BOSS_LOCATIONS[boss] ?? "").length > 0),
+        hintedDungeons,
+        needed
+      })
+    : decideUnrequiredDungeons({ dungeons: facts, requiredBosses, hintedDungeons, markedIslands: getMarkedSectors(), needed });
+
+  const notes: string[] = [];
+  const isRequired = (boss: string) => requiredBosses.includes(boss);
+  const named = new Set(getNoLineAreaNames().map(normalize));
+  const noted = facts
+    .filter(({ name }) => named.has(normalize(name)) && !required.includes(name) && !unrequired.includes(name))
+    .filter(({ bosses }) => !bosses.length || !bosses.every(isRequired))
+    .map(({ name }) => name);
+  // More of them than race mode leaves out: one is a Ho Ho's, and there's no telling which.
+  if (noted.length && unrequired.length + noted.length > facts.length - needed) {
+    notes.push(`Bosses of ${noted.join(", ")}: left alone - more dungeons have a "no" line than race mode leaves out`);
+    noted.length = 0;
+  }
+
+  const out = [...unrequired, ...noted];
+  // With more than one boss behind a dungeon, only one is its own.
+  const bosses = facts
+    .filter(({ name }) => out.includes(name))
+    .map((dungeon) => dungeon.bosses.filter((boss) => !isRequired(boss)))
+    .flatMap((found) => (found.length === 1 ? found : []));
+  if (!out.length) {
+    notes.push(
+      mixed
+        ? "Race mode dungeons: none known to be unrequired yet"
+        : `Race mode dungeons: ${required.length} of ${needed} required dungeons known`
+    );
+  }
+  return { unrequired: out, bosses, notes };
 }
 
 export type BossRequirement = "required" | "unrequired" | "unknown";
@@ -272,10 +348,7 @@ function decideRequirements(): {
   const unrequired = new Set<string>();
   let decided: { required: string[]; unrequired: string[] } = { required: [], unrequired: [] };
   // A boss mixed in with the dungeons may stand behind none of them.
-  const mixed = getShuffledEntrances().some(
-    (entrance) => (entrance.type === "DUNGEON" || entrance.type === "BOSS") && entrance.poolType === "MIXED"
-  );
-  if (needed && !mixed) {
+  if (needed && !areDungeonsMixed()) {
     decided = decideUnrequiredDungeons({
       dungeons: facts,
       requiredBosses: [...required],
@@ -332,17 +405,14 @@ function isNotRequiredHint(hint: Hint): boolean {
  * marked from the map.
  */
 export function getFoolishAreaNames(): string[] {
-  const named = new Map<string, string>();
-  hints
-    .filter((hint) => !hint.needsReview)
-    .forEach((hint) => {
-      if (hint.type === "barren") named.set(normalize(hint.left.name), hint.left.name);
-      if (hint.type !== "no") return;
-      (hint.checks ?? [])
-        .filter((check) => check.kind === "area")
-        .forEach((check) => named.set(normalize(check.name), check.name));
-    });
-  return [...named.values()];
+  const barren = hints.filter((hint) => hint.type === "barren" && !hint.needsReview).map((hint) => hint.left.name);
+  return [...new Map([...barren, ...getNoLineAreaNames()].map((name) => [normalize(name), name])).values()];
+}
+
+function getNoLineAreaNames(): string[] {
+  return hints
+    .filter((hint) => hint.type === "no" && !hint.needsReview)
+    .flatMap((hint) => (hint.checks ?? []).filter((check) => check.kind === "area").map((check) => check.name));
 }
 
 /** The single locations a "no" line names: ones that hold nothing the seed needs. */
@@ -472,39 +542,94 @@ export interface DeadLocationReport {
   lines: string[];
 }
 
-export function findDeadLocations(): DeadLocationReport {
-  const rules: Array<{ label: string; locations: string[] }> = [];
-  const notes: string[] = [];
+interface DeadRule {
+  label: string;
+  locations: string[];
+}
 
+/**
+ * What is dead for the place it's in: the dungeons and bosses race mode leaves
+ * out, and the foolish areas. `keptBosses` are the heart containers none of
+ * these may check off, normalized: that is how the tracker records a boss
+ * beaten, and race mode may still ask for these - a dungeon hinted foolish can
+ * be a required one, its boss to beat with nothing in it worth having. Nor is
+ * beating Ganondorf ever dead, being the goal rather than a check.
+ */
+function findForsakenPlaces(bosses: Record<string, BossRequirement>): {
+  rules: DeadRule[];
+  notes: string[];
+  keptBosses: Set<string>;
+} {
+  const rules: DeadRule[] = [];
   const dungeonRule = getUnrequiredDungeonRule();
-  if (dungeonRule) {
+  const notes = dungeonRule?.notes ?? [];
+  const heart = (boss: string) => normalize(BOSS_LOCATIONS[boss] ?? "");
+  const isOut = (boss: string) => bosses[boss] === "unrequired" || Boolean(dungeonRule?.bosses.includes(boss));
+  const keptBosses = new Set(Object.keys(bosses).filter((boss) => !isOut(boss)).map(heart));
+  keptBosses.add(heart("Ganondorf"));
+
+  if (dungeonRule?.unrequired.length) {
     const unrequired = new Set(dungeonRule.unrequired.map(normalize));
     const inside = getAvailableLocations().filter((location) => {
       const regions = getLocationRegions(location);
-      return regions.length > 0 && regions.every((region) => unrequired.has(normalize(region)));
+      return regions.length > 0 && regions.every((region) => unrequired.has(normalize(region))) && !keptBosses.has(normalize(location));
     });
-    if (inside.length) rules.push({ label: dungeonRule.note, locations: withOutsideDependents(inside) });
-    else notes.push(dungeonRule.note);
+    rules.push({ label: `Unrequired dungeons (${dungeonRule.unrequired.join(", ")})`, locations: withOutsideDependents(inside) });
   }
 
   // A "no" line's area is checked off by the line itself; what this adds is
   // the letters elsewhere that hang on the area's checks, a dungeon standing on
   // the island in a seed that shuffles no entrances, and all of it for a
   // "foolish" line, which checks nothing off.
-  const foolishAreas = getFoolishAreaNames();
-  const foolish = new Set(getFoolishLocationNames().map(normalize));
-  foolishAreas.forEach((area) => {
-    const inside = getFoolishAreaLocations(area);
-    inside.forEach((location) => foolish.add(normalize(location)));
-    rules.push({ label: `Foolish: ${area}`, locations: withOutsideDependents(inside) });
+  getFoolishAreaNames().forEach((area) => {
+    rules.push({ label: `Foolish: ${area}`, locations: withOutsideDependents(getFoolishAreaLocations(area)) });
   });
+
+  // A boss known by name to be left out holds nothing, wherever it is. The
+  // letters it sends only go with it when its dungeon does, though, and mixed
+  // in with the rest it may have none: the letter can still matter then, and
+  // with it beating the boss.
+  const out = isRaceMode() ? Object.keys(bosses).filter((boss) => bosses[boss] === "unrequired") : [];
+  if (out.length) {
+    const letters = (boss: string) => withOutsideDependents([BOSS_LOCATIONS[boss]]).slice(1);
+    const settled = new Set(rules.flatMap((rule) => rule.locations.map(normalize)));
+    const mixed = areDungeonsMixed();
+    const dead = out.filter((boss) => {
+      const waiting = mixed ? letters(boss).filter((letter) => !settled.has(normalize(letter)) && !isLocationMarked(letter)) : [];
+      if (!waiting.length) return true;
+      keptBosses.add(heart(boss));
+      notes.push(`${boss}: not required, but left alone - beating it may still be worth it for ${waiting.join(" and ")}`);
+      return false;
+    });
+    if (dead.length) {
+      const locations = dead.flatMap((boss) => [BOSS_LOCATIONS[boss], ...(mixed ? [] : letters(boss))]);
+      rules.push({ label: `Unrequired bosses (${dead.join(", ")})`, locations });
+    }
+  }
+  return { rules, notes, keptBosses };
+}
+
+/**
+ * Every location that is dead for the place it's in, normalized - checked off
+ * or not. The lists show the ones checked off in the color of a "no" line's, so
+ * they read as foolish rather than as done.
+ */
+export function getForsakenLocationKeys(): Set<string> {
+  const { rules, keptBosses } = findForsakenPlaces(getBossRequirements());
+  return new Set(rules.flatMap((rule) => rule.locations.map(normalize)).filter((key) => !keptBosses.has(key)));
+}
+
+export function findDeadLocations(): DeadLocationReport {
+  const bosses = getBossRequirements();
+  const { rules, notes, keptBosses } = findForsakenPlaces(bosses);
+  const foolishAreas = getFoolishAreaNames();
+  const foolish = new Set([...getFoolishLocationNames(), ...foolishAreas.flatMap(getFoolishAreaLocations)].map(normalize));
 
   const notRequired = hints.filter(isNotRequiredHint);
   const holding = notRequired.filter((hint) => hint.type === "location").map((hint) => hint.right.name);
   if (holding.length) rules.push({ label: "Holding a not-required item", locations: holding });
 
   // Why each item is known not to be required: hinted so, or found somewhere foolish.
-  const bosses = getBossRequirements();
   const items = new Map<string, string>(notRequired.map((hint) => [hint.left.name, "not required"]));
   getItemsAtFoolishPlaces(foolishAreas, foolish, bosses).forEach((item) => {
     if (![...items.keys()].some((known) => normalize(known) === normalize(item))) items.set(item, "in a foolish area");
@@ -523,21 +648,14 @@ export function findDeadLocations(): DeadLocationReport {
   // A check hinted to hold something that matters is never dead, whatever
   // else says so - one of the two lines is a typo, and it is not this one.
   // Only the check has to be sure, not what the hint says is in it.
-  // Nor is beating Ganondorf, which is the goal rather than a check, or any
-  // boss race mode may still ask for: its heart container is how the tracker
-  // records it beaten, and a dungeon hinted foolish can still be a required
-  // one, its boss to beat with nothing in it worth having.
-  const kept = new Set(
-    hints
+  const kept = new Set([
+    ...keptBosses,
+    ...hints
       .filter(
         (hint) => hint.type === "location" && !hint.unsureSides?.includes("right") && hint.requirement && hint.requirement.key !== "not-required"
       )
       .map((hint) => normalize(hint.right.name))
-  );
-  kept.add(normalize(BOSS_LOCATIONS.Ganondorf));
-  Object.entries(bosses)
-    .filter(([, requirement]) => requirement !== "unrequired")
-    .forEach(([boss]) => kept.add(normalize(BOSS_LOCATIONS[boss] ?? "")));
+  ]);
   const pool = new Set(getAvailableLocations().map(normalize));
   const claimed = new Set<string>();
   const locations: string[] = [];

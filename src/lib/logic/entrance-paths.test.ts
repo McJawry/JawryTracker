@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { WWRSphereEngine } from "$lib/logic";
 
 /**
@@ -77,7 +77,11 @@ vi.mock("$lib/logic/locations", () => ({
   isLocationMarked: (location: string) => checkedLocations.has(location)
 }));
 
+/** Whether dungeon and boss doors are shuffled in with the rest. */
+let mixed = false;
+
 vi.mock("$lib/logic/entrances", () => ({
+  areDungeonsMixed: () => mixed,
   getEntranceName: (parent: string, connected: string) => `${parent} -> ${connected}`,
   getEntranceDestinationForEdge: (edge: string) => connections[edge] ?? "",
   getShuffledEntrances: () => Object.keys(connections).map((name) => ({ name, parent: name.split(" -> ")[0] })),
@@ -110,7 +114,14 @@ vi.mock("$lib/state/sphere.svelte", () => ({
 }));
 
 // Only marks made by hand here; boss-markers.test.ts has the hints' own.
-vi.mock("$lib/state/hints.svelte", () => ({ hints: [], hintsRevision: { value: 0 } }));
+const notes = vi.hoisted(() => ({ hints: [] as unknown[], hintsRevision: { value: 0 } }));
+vi.mock("$lib/state/hints.svelte", () => notes);
+
+/** The path hints written down so far, by the boss each names. */
+function hintBosses(...bosses: string[]) {
+  notes.hints.splice(0, notes.hints.length, ...bosses.map((name) => ({ type: "path", left: { name: "Outset Island" }, right: { name } })));
+  notes.hintsRevision.value += 1;
+}
 
 /** What each sector's entrance list shows, and which sectors are marked. */
 let sectorDoors: Record<string, string[]> = {};
@@ -130,6 +141,7 @@ const bossEntries = ["Jalhalla", "Molgera", "Gohma"].map((boss) => ({
 
 const {
   canOpenSectorDoor,
+  getArenasBehindSector,
   getDefeatedBossEvents,
   getMarkedRequiredBosses,
   getRequiredBossOptions,
@@ -533,6 +545,58 @@ describe("which bosses the run has to beat", () => {
     setupMarks(["Jalhalla", "Molgera"]);
     options.num_required_dungeons = 3;
     expect(getRequiredBossOptions()).toEqual({});
+  });
+
+  describe("with everything mixed, where another boss can be on a marked sector", () => {
+    const ALL_BUT = (...required: string[]) =>
+      Object.fromEntries(
+        ["Gohma", "Kalle Demos", "Gohdan", "Helmaroc King", "Jalhalla", "Molgera"].map((boss) => [
+          `${boss.replace(" ", "_")}_Required`,
+          required.includes(boss)
+        ])
+      );
+
+    beforeEach(() => {
+      setupMarks(["Jalhalla", "Molgera", "Gohma"]);
+      Object.assign(options, { path_hints: 3, randomize_boss_entrances: true, mix_bosses: true });
+      mixed = true;
+    });
+
+    afterEach(() => {
+      hintBosses();
+      mixed = false;
+    });
+
+    it("goes by the bosses the hints name, found or not", () => {
+      hintBosses("Gohdan", "Molgera", "Gohma");
+      expect(getBossBehindSector("Marked Island 1")).toBe("");
+      expect(getBossBehindSector("Marked Island 2")).toBe("Molgera Battle Arena");
+      expect(getMarkedRequiredBosses()).toEqual({ bosses: ["Molgera", "Gohma"], unresolved: 1 });
+      expect(getRequiredBossOptions()).toEqual(ALL_BUT("Gohdan", "Molgera", "Gohma"));
+    });
+
+    it("doesn't take one without a hint for the last required one while a hint is still to come", () => {
+      hintBosses("Molgera", "Gohma");
+      expect(getMarkedRequiredBosses()).toEqual({ bosses: ["Molgera", "Gohma"], unresolved: 1 });
+      expect(getRequiredBossOptions()).toEqual({});
+    });
+
+    it("does once every hint is in and none named another", () => {
+      hintBosses("Molgera", "Gohma", "Gohma");
+      expect(getRequiredBossOptions()).toEqual(ALL_BUT("Jalhalla", "Molgera", "Gohma"));
+    });
+
+    it("finds the hinted one past another on the same sector", () => {
+      hintBosses("Gohdan", "Molgera", "Gohma");
+      connections["Jalhalla Battle Arena -> Gohma Battle Arena"] = "Gohma Battle Arena";
+      setWorld([
+        area("Marked Island 1", { island: "Marked Island 1", exits: ["Marked Island 1 Cave"] }),
+        area("Jalhalla Battle Arena", { exits: ["Gohma Battle Arena"] }),
+        area("Gohma Battle Arena", {})
+      ]);
+      expect(getArenasBehindSector("Marked Island 1")).toEqual(["Jalhalla Battle Arena", "Gohma Battle Arena"]);
+      expect(getBossBehindSector("Marked Island 1")).toBe("Gohma Battle Arena");
+    });
   });
 
   it("leaves a config that lists them alone", () => {

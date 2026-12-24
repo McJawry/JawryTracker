@@ -197,6 +197,13 @@ export function getShuffledEntrances(): TrackerEntrance[] {
   return entrances;
 }
 
+/** Whether dungeon or boss entrances are mixed in with the rest: a boss may then be behind any island, and behind no dungeon at all. */
+export function areDungeonsMixed(): boolean {
+  return getShuffledEntrances().some(
+    (entrance) => (entrance.type === "DUNGEON" || entrance.type === "BOSS") && entrance.poolType === "MIXED"
+  );
+}
+
 let shuffledEntrancesCache: { world: SphereWorld | null; signature: string; entrances: TrackerEntrance[] } | null = null;
 
 /**

@@ -21,7 +21,7 @@ vi.mock("$lib/state/data.svelte", () => ({ data: state.data }));
 vi.mock("$lib/state/hints.svelte", () => ({ hints: state.hints, hintsRevision: state.hintsRevision }));
 vi.mock("$lib/state/sphere.svelte", () => ({ sphere: state.sphere, saveSphereState: () => (state.saves += 1) }));
 
-const { getHintedSectors, getMarkedSectors, toggleSectorMark } = await import("./boss-markers");
+const { getBossHints, getHintedSectors, getMarkedSectors, toggleSectorMark } = await import("./boss-markers");
 
 const RACE = { progression_dungeons: "Race Mode", num_required_dungeons: 3 };
 
@@ -51,6 +51,33 @@ beforeEach(() => {
   state.sphere.highlightedSectors = [];
   state.sphere.unmarkedSectors = [];
   write();
+});
+
+describe("the bosses the hints name", () => {
+  const read = () => [getBossHints().named, getBossHints().waiting];
+
+  it("are the required ones once there are enough, and wait for hints still to come until then", () => {
+    state.data.sphereOptions = { ...RACE, path_hints: 3 };
+    write(path("Windfall Island", "Gohma"), path("Outset Island", "Molgera"));
+    expect(read()).toEqual([[], true]);
+    write(path("Windfall Island", "Gohma"), path("Outset Island", "Molgera"), path("Mailbox", "Jalhalla"));
+    expect(read()).toEqual([["Gohma", "Molgera", "Jalhalla"], false]);
+  });
+
+  it("wait for nothing once every hint is in, or when there were never enough to go round", () => {
+    state.data.sphereOptions = { ...RACE, path_hints: 3 };
+    write(path("Windfall Island", "Gohma"), path("Outset Island", "Gohma"), path("Mailbox", "Ganondorf"));
+    expect(read()).toEqual([[], false]);
+    state.data.sphereOptions = { ...RACE, path_hints: 2 };
+    write(path("Windfall Island", "Gohma"));
+    expect(read()).toEqual([[], false]);
+  });
+
+  it("come from the config when it lists them", () => {
+    state.data.requiredBosses = new Set(["gohdan"]);
+    write(path("Windfall Island", "Gohma"));
+    expect(read()).toEqual([["Gohdan"], false]);
+  });
 });
 
 describe("the markers the hints place", () => {

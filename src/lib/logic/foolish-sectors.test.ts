@@ -15,7 +15,7 @@ const { hints, hintsRevision } = await import("$lib/state/hints.svelte");
 const { sphere } = await import("$lib/state/sphere.svelte");
 const entrances = await import("./entrances");
 const { getLocationCheckedId, isLocationMarked } = await import("./locations");
-const { getDungeonLooks } = await import("./dead-locations");
+const { clearDeadLocations, getDungeonLooks, getForsakenLocationKeys } = await import("./dead-locations");
 const { getFoolishEntrances, getFoolishMiscAreas, getFoolishSectors } = await import("./foolish-areas");
 
 const world = WWRSphereEngine.parseLogicData(worldText, macroText, locationText, entranceText).world!;
@@ -45,6 +45,12 @@ function hintFoolish(type: "barren" | "no", name: string) {
   hintsRevision.value += 1;
 }
 
+function hintPath(boss: string) {
+  const hint = { type: "path", left: { name: "Windfall Island" }, right: { name: boss }, lineNumber: (line += 1), needsReview: false };
+  hints.push(hint as unknown as (typeof hints)[number]);
+  hintsRevision.value += 1;
+}
+
 function record(source: string, exit: string) {
   const byName = new Map(entrances.getShuffledEntrances().map((entrance) => [entrance.name, entrance]));
   [source, exit].forEach((name) => expect(byName.has(name), name).toBe(true));
@@ -68,6 +74,7 @@ beforeEach(() => {
   sphere.unmarkedSectors = [];
   sphere.uselessEntrances = [];
   data.requiredBosses = new Set();
+  data.outsideDependentLocations = {};
   setSeed("Standard", false);
 });
 
@@ -111,6 +118,9 @@ describe("sectors crossed out as foolish", () => {
     record("Gale Isle Interior -> WT First Room", "WT Three Big Fans Room Past Song Stone -> Molgera Battle Arena");
     expect(sectors()).toEqual([]);
     beat("Molgera");
+    // The required one may still be there too, until a path hint names this one.
+    expect(sectors()).toEqual([]);
+    hintPath("Molgera");
     expect(sectors()).toEqual(["Gale Isle"]);
   });
 });
@@ -316,6 +326,96 @@ describe("locations found behind a foolish area", () => {
   });
 });
 
+describe("Clear dead with everything mixed", () => {
+  const BOSS_DOOR = "ET Boss Door Room -> Jalhalla Battle Arena";
+  const LETTER = "Mailbox - Letter from Baito";
+  const isTeal = (location: string) => isLocationMarked(location) && getForsakenLocationKeys().has(WWRSphereEngine.normalize(location));
+  const requireBosses = (...bosses: string[]) => (data.requiredBosses = new Set(bosses.map(WWRSphereEngine.normalize)));
+  // Its mini-boss room is shuffled too, so what's in there is somewhere else.
+  const inDungeon = (name: string) =>
+    data.locations.filter((location) => entrances.getLocationRegions(location).includes(name) && !Object.values(BOSS_LOCATIONS).includes(location));
+  const isCleared = (boss: string) => isLocationMarked(BOSS_LOCATIONS[boss]);
+
+  beforeEach(() => {
+    setSeed("Race Mode", true, FULL);
+    data.outsideDependentLocations = { [WWRSphereEngine.normalize(BOSS_LOCATIONS.Jalhalla)]: [LETTER] };
+  });
+
+  it("checks off the boss behind a dungeon a no line names, and leaves its entrances", () => {
+    record(BOSS_DOOR, "DRC Boss Door Room Across Lava -> Gohma Battle Arena");
+    hintFoolish("no", "Earth Temple");
+    expect(inDungeon("Earth Temple").every(isLocationMarked)).toBe(true);
+    expect(isCleared("Gohma")).toBe(false);
+    clearDeadLocations();
+    expect(isCleared("Gohma")).toBe(true);
+    expect([...inDungeon("Earth Temple"), BOSS_LOCATIONS.Gohma].every(isTeal)).toBe(true);
+    expect(Object.keys(BOSS_LOCATIONS).filter(isCleared)).toEqual(["Gohma"]);
+    expect(getFoolishEntrances().size).toBe(0);
+    expect(sphere.uselessEntrances).toEqual([]);
+  });
+
+  it("leaves the boss when it may be a required one", () => {
+    record(BOSS_DOOR, "DRC Boss Door Room Across Lava -> Gohma Battle Arena");
+    // How an Old Man Ho Ho puts it, who only says it of a required dungeon.
+    hintFoolish("barren", "Earth Temple");
+    clearDeadLocations();
+    expect(inDungeon("Earth Temple").every(isTeal)).toBe(true);
+    expect(isCleared("Gohma")).toBe(false);
+
+    hintFoolish("no", "Earth Temple");
+    requireBosses("Gohma", "Molgera");
+    clearDeadLocations();
+    expect(isCleared("Gohma")).toBe(false);
+  });
+
+  it("leaves the bosses when more dungeons have a no line than race mode leaves out", () => {
+    record(BOSS_DOOR, "DRC Boss Door Room Across Lava -> Gohma Battle Arena");
+    ["Earth Temple", "Wind Temple", "Forbidden Woods", "Tower of the Gods", "Dragon Roost Cavern"].forEach((name) => hintFoolish("no", name));
+    clearDeadLocations();
+    expect(isCleared("Gohma")).toBe(false);
+  });
+
+  it("checks off the bosses known to be left out, but not one whose letter can still matter", () => {
+    requireBosses("Gohdan", "Molgera");
+    const { lines } = clearDeadLocations();
+    expect(["Gohma", "Kalle Demos", "Helmaroc King"].every(isCleared)).toBe(true);
+    expect(["Gohdan", "Molgera", "Jalhalla", "Ganondorf"].some(isCleared)).toBe(false);
+    expect(lines.some((text) => text.startsWith("Jalhalla") && text.includes(LETTER))).toBe(true);
+    expect(isLocationMarked(LETTER)).toBe(false);
+
+    // Behind a dungeon that is left out, the letter goes with the rest of it.
+    record(BOSS_DOOR, BOSS_DOOR);
+    hintFoolish("no", "Earth Temple");
+    clearDeadLocations();
+    expect([BOSS_LOCATIONS.Jalhalla, LETTER].every(isTeal)).toBe(true);
+  });
+
+  it("goes by the hints over a marked sector that turned out to have another boss as well", () => {
+    sphere.highlightedSectors = ["Windfall Island"];
+    record("Windfall Island -> Windfall Jail", "DRC Boss Door Room Across Lava -> Gohma Battle Arena");
+    // Gohma isn't the second required one just for being found there.
+    hintPath("Molgera");
+    clearDeadLocations();
+    expect(Object.keys(BOSS_LOCATIONS).filter(isCleared)).toEqual([]);
+    hintPath("Gohdan");
+    clearDeadLocations();
+    expect(["Gohma", "Kalle Demos", "Helmaroc King"].every(isCleared)).toBe(true);
+    expect(["Gohdan", "Molgera"].some(isCleared)).toBe(false);
+  });
+
+  it("clears the dungeon a left-out boss is behind, once every required one is found elsewhere", () => {
+    requireBosses("Gohdan", "Molgera");
+    record(BOSS_DOOR, "DRC Boss Door Room Across Lava -> Gohma Battle Arena");
+    record("Windfall Island -> Windfall Jail", "TOTG Outside Area -> Gohdan Battle Arena");
+    clearDeadLocations();
+    expect(inDungeon("Earth Temple").some(isLocationMarked)).toBe(false);
+    record(SHARK_CAVE, "WT Three Big Fans Room Past Song Stone -> Molgera Battle Arena");
+    clearDeadLocations();
+    expect(inDungeon("Earth Temple").every(isTeal)).toBe(true);
+    expect(inDungeon("Wind Temple").some(isLocationMarked)).toBe(false);
+  });
+});
+
 describe("the row under the map", () => {
   it("crosses out foolish areas, but never the tower the seed ends in", () => {
     hintFoolish("no", "Hyrule");
@@ -331,5 +431,16 @@ describe("the row under the map", () => {
     expect(crossed().sort()).toEqual(["Earth Temple", "Wind Temple"]);
     setSeed("Race Mode", false);
     expect(crossed()).toEqual([]);
+  });
+
+  it("doesn't take a foolish dungeon's entrances along, or the ones leading to it", () => {
+    setSeed("Standard", true);
+    hintFoolish("no", "Wind Temple");
+    const doors = entrances.getShuffledEntrances().filter((door) => door.parent.startsWith("WT "));
+    expect(doors.length).toBeGreaterThan(0);
+    doors.forEach((door, index) => record(door.name, ["DRC Boss Door Room Across Lava -> Gohma Battle Arena"][index] ?? door.name));
+    record("Headstone Island Interior -> ET First Room", "Gale Isle Interior -> WT First Room");
+    expect(getDungeonLooks()["Wind Temple"].mark).toBe("cross");
+    expect(getFoolishEntrances().size).toBe(0);
   });
 });

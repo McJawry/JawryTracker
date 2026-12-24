@@ -77,10 +77,13 @@ function getCrossedOutCells(kind: FoolishArea["kind"]): Set<string> {
 
 /**
  * The entrances crossed out for a foolish area, by name: the ones in it and
- * behind it, and the recorded paths that lead to nothing else.
+ * behind it, and the recorded paths that lead to nothing else. A dungeon being
+ * foolish crosses none out by itself, only its island being so: what's in the
+ * dungeon is dead, but which of its entrances are is left to the player.
  */
 export function getFoolishEntrances(): Set<string> {
-  const { areas, chains } = findCrossedOutAreas();
+  const { areas: crossedOut, chains } = findCrossedOutAreas();
+  const areas = crossedOut.filter((area) => area.kind !== "dungeon");
   if (!areas.length || !chains) return new Set();
 
   const covered = new Set(areas.flatMap((area) => [...area.places]));

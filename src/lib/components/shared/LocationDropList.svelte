@@ -59,6 +59,7 @@
     setPathUseless
   } from "$lib/logic/useless-chains";
   import { clearLocations, toggleLocationChecked } from "$lib/logic/locations";
+  import { getForsakenLocationKeys } from "$lib/logic/dead-locations";
   import { getFoolishEntrances } from "$lib/logic/foolish-areas";
   import { getFoolishMarkName, toggleFoolishMark } from "$lib/logic/foolish-marks";
   import { trackerAreaImage, trackerAsset } from "$lib/logic/tracker-images";
@@ -233,6 +234,17 @@
   // Marked useless by hand, or crossed out by a foolish hint for as long as the
   // hint is there.
   const foolishEntrances = $derived(getFoolishEntrances());
+  // Checked off for being somewhere foolish or left out of race mode, by a "no"
+  // line or by Clear dead: a color of its own, so it doesn't look done.
+  const forsakenLocations = $derived(getForsakenLocationKeys());
+  const isForsaken = (location: string) =>
+    isLocationCheckedByNote(location) || (isLocationMarked(location) && forsakenLocations.has(WWRSphereEngine.normalize(location)));
+  function describeLocation(location: string): string {
+    if (isForsaken(location) && !isLocationCheckedByNote(location)) {
+      return "Checked, and nothing the seed needs can be there. Left-click to uncheck; right-click to assign an item.";
+    }
+    return getLocationMarkedTitle(location);
+  }
   const isCrossedOut = (entrance: TrackerEntrance) => foolishEntrances.has(entrance.name) || isEntranceUseless(entrance);
 
   // Upstream filters an entrance on its original name as well as the area it
@@ -543,13 +555,13 @@
                 type="button"
                 class="location-drop-option"
                 class:rando-marked={isLocationMarked(location)}
-                class:note-marked={isLocationCheckedByNote(location)}
+                class:note-marked={isForsaken(location)}
                 class:inaccessible={!isLocationAccessible(location)}
                 class:pulsing={ui.pendingLocationForItemAssignment === location}
                 data-location={location}
                 title={ui.markStartingMode
                   ? 'Click to mark foolish with a "no" line in the hint notes - again to take it out'
-                  : getLocationMarkedTitle(location)}
+                  : describeLocation(location)}
                 onclick={() => onToggle(location)}
                 onmouseenter={(event) => {
                   // The row shows a shortened name, so half a dozen of them

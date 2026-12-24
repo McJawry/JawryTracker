@@ -84,7 +84,7 @@ The tracker is split into sections: **Control Panel**, **Main Tracker**, **Spher
 | **KorL+Starting** | While it's on, right-clicking an area on the map, or clicking a location in a location list, marks it foolish: the tracker adds a `no` line for it to the hint notes, just as if you'd typed it. Do the same again to take the line out. **Clear All** in a location list marks the whole area. If the seed gives out random starting items, clicking an item in the Item Tracker marks it as one of them, and the item grid flashes. Click the button again, or **>DONE MARKING<** under the item grid, to stop. |
 | **Clear dead** | Checks off every location that can't hold anything the seed needs (see [Clear dead](#clear-dead) below). One undo puts them all back, and the tooltip lists what the last press cleared. |
 | Ho Ho / Blue Chu checkboxes | Show or hide the Old Man Ho Ho and Blue Chu Jelly markers on the map, when the seed tracks them. |
-| **Mark sectors leading to a required boss** | Click sectors on the map to flag them with a marker. While you're marking, sectors where the seed's entrance settings can't put a required boss are shaded and can't be clicked. The marker spins once you can open the door on that sector, and settles once the boss behind it is found. Right-click the map to stop marking. In race mode with neither dungeon nor boss entrances shuffled, the markers place themselves once your path hints settle every required boss: by naming it, or by pointing into its dungeon. Until then (two hints name the same boss, say, or one names Ganondorf) none are placed. You can still take one off by clicking it. |
+| **Mark sectors leading to a required boss** | Click sectors on the map to flag them with a marker. While you're marking, sectors where the seed's entrance settings can't put a required boss are shaded and can't be clicked. The marker spins once you can open the door on that sector, and settles once the boss behind it is found. With dungeon or boss entrances mixed in with the others, a boss that isn't required can be there too. So when the seed has at least as many path hints as required bosses, only a boss your path hints name settles it, unless you have every path hint and they still leave one unnamed. Right-click the map to stop marking. In race mode with neither dungeon nor boss entrances shuffled, the markers place themselves once your path hints settle every required boss: by naming it, or by pointing into its dungeon. Until then (two hints name the same boss, say, or one names Ganondorf) none are placed. You can still take one off by clicking it. |
 | **Showing: Entrances / Exits** | Switches what the entrance lists show, when entrances are shuffled. **Exits** turns them around: every exit, and which entrance leads to it. See [Location lists](#location-lists). |
 | **Show path** | Opens a search over the map, when entrances are shuffled. Pick an entrance or exit to see the whole path you've recorded through it, step by step: what led there, and where it goes next. What you looked up is highlighted. **Go to** on a step opens the list it's in, entrances or exits depending on **Showing**. When a place can be reached or left another way you've recorded, that's listed too, and clicking it shows that path instead. |
 | **Locations: Entrance / Vanilla** | Switches which area locations are listed under, when entrances are shuffled. **Entrance** lists them under the area that leads to them, once you've recorded it. **Vanilla** lists them under their original area, as if entrances weren't shuffled. See [Location lists](#location-lists). |
@@ -118,6 +118,13 @@ Each press checks off what the seed's settings, your hints and your boss marks r
   placed, a dungeon recorded on an unmarked island is ruled out even before you know the rest.
   A path hint that names a dungeon, like `DRC to Gohdan`, counts that dungeon as required,
   whichever boss it points to: race mode leaves path items out of the other dungeons.
+- **Race mode dungeons a `no` line names**, like `no earth temple`, with the boss found behind
+  them. Write one when the King of Red Lions tells you on entering a dungeon that it's
+  unrequired. A dungeon the tracker knows is required keeps its boss, whatever the line says.
+  If an Old Man Ho Ho calls a dungeon foolish instead, write `earth temple foolish`: in race mode
+  they only say that about required dungeons, so that line leaves the boss for you to beat.
+- **Race mode bosses that aren't required**, wherever they are, once every required boss is
+  known.
 - **Foolish areas**, from `foolish` lines and from `no` lines naming an area: every location in
   the area, plus any dungeon whose entrance is on a foolish island, as the randomizer counts it,
   and the letters elsewhere that hang on those locations.
@@ -136,10 +143,23 @@ Each press checks off what the seed's settings, your hints and your boss marks r
   also skips an item the tracker thinks beating the seed needs: either a hint is wrong, or the
   tracker doesn't know yet which race mode bosses are left out.
 
-A location behind an entrance you haven't recorded is never cleared, and neither is a location
-a hint says holds a required or possibly required item. In race mode, a boss's heart container
-is only cleared once the tracker knows that boss isn't required: a foolish dungeon can still be
-a required one, with its boss to beat.
+With dungeon or boss entrances mixed in with the others, a boss can be anywhere, so the tracker
+needs more to go on:
+
+- Boss markers don't rule out dungeons, and knowing the required bosses only does once you've
+  found all of them. Then a dungeon with only unrequired bosses behind it is ruled out. A `no`
+  line rules one out right away.
+- An unrequired boss that sends a letter is left alone while that letter could still hold
+  something useful. It's cleared once the letter is checked, or ruled out along with the dungeon
+  the boss is behind.
+
+Foolish areas, unrequired dungeons and unrequired bosses show in the same color as locations a
+`no` line checks off, so you can tell them from the ones you've done. A dungeon's entrances are
+never marked useless because the dungeon is foolish or unrequired: they can still lead somewhere
+useful.
+
+Apart from unrequired bosses, a location behind an entrance you haven't recorded is never
+cleared. Neither is a location a hint says holds a required or possibly required item.
 
 ### Item Tracker
 
@@ -367,7 +387,7 @@ closest item, area, location or boss, so short forms work.
 | `hookshot at needle rock` | **Item hint**: the Hookshot is somewhere in an area. `in` and `on` work too. |
 | `bombs in windfall jail maze chest` | **Location hint**: when the text matches a single location, the hint points at that location. |
 | `sword r at headstone` | Item hint marked **required**. Add `r`, `p` or `n` after the item for *required*, *possibly required* or *not required*. |
-| `no ganon maze` | Marks an area or a single location as **foolish**, and checks it off without visiting it. Several areas can be named at once, and the line shows in red. With entrances shuffled, it also checks off what you find behind the area's entrances as you record them, dungeons included, up to where they come out on another island. **KorL+Starting** mode writes these lines for you (see [Toolbar](#toolbar)). It doesn't show in the Hint Panel, unless the tracker can't tell what it names: then it shows under **Review**. In race mode, a line naming a dungeon leaves its boss unchecked, since a required dungeon's boss still has to be beaten. **Clear dead** checks off the bosses race mode leaves out, and treats the line as foolish (see [Clear dead](#clear-dead)). |
+| `no ganon maze` | Marks an area or a single location as **foolish**, and checks it off without visiting it. Several areas can be named at once, and the line shows in red. With entrances shuffled, it also checks off what you find behind the area's entrances as you record them, dungeons included, up to where they come out on another island. **KorL+Starting** mode writes these lines for you (see [Toolbar](#toolbar)). It doesn't show in the Hint Panel, unless the tracker can't tell what it names: then it shows under **Review**. In race mode, a line naming a dungeon leaves its boss unchecked until you press **Clear dead**, which takes the dungeon as unrequired unless it knows better (see [Clear dead](#clear-dead)). |
 
 Common abbreviations work for areas, for example **FF**, **DRI**, **DRC**, **FW**, **FH**,
 **GT**, **NFI** and **SFI**, and for bosses, for example **KD**. Small and big keys can be written

@@ -1068,9 +1068,9 @@ body.never-hide-stream-backdrop .stream-backdrop-setting {
   text-decoration: line-through;
 }
 
-/* Checked off by a "no" line in the hint notes rather than by hand - the same
-   struck-through row, in its own color so the two can be told apart. Two
-   classes deep to outrank the .inaccessible color. */
+/* Checked off as foolish, by a "no" line in the hint notes or by Clear dead,
+   rather than done - the same struck-through row, in its own color so the two
+   can be told apart. Two classes deep to outrank the .inaccessible color. */
 .location-drop-option.rando-marked.note-marked {
   color: #175a69;
 }

@@ -18,7 +18,7 @@
 // can be started.
 import { untrack } from "svelte";
 import { WWRSphereEngine } from "$lib/logic";
-import { getMarkedSectors } from "$lib/logic/boss-markers";
+import { getBossHints, getMarkedSectors } from "$lib/logic/boss-markers";
 import { getChartMappingsKey } from "$lib/logic/chart-tracking";
 import { checked } from "$lib/state/checked.svelte";
 import { data, type ReferenceData } from "$lib/state/data.svelte";
@@ -109,7 +109,9 @@ function getSphereAnalysisKey(knowledge: SphereTrackingKnowledge, board: boolean
     // Marking a sector says a required boss is behind a door there, which
     // decides which bosses the run has to beat at all - so it moves the
     // spheres without touching a placement, a check or an entrance.
-    highlightedSectors: getMarkedSectors().map(normalize).sort()
+    highlightedSectors: getMarkedSectors().map(normalize).sort(),
+    // So do the path hints, by naming those bosses.
+    bossHints: getBossHints()
   });
 }
 

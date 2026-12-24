@@ -15,9 +15,10 @@
 import { WWRSphereEngine } from "$lib/logic";
 import type { SphereWorld } from "$lib/logic";
 import { BOSS_LOCATIONS, DUNGEON_REQUIRED_BOSSES, REQUIRED_BOSS_OPTION_KEYS } from "$lib/gameData";
-import { getMarkedSectors, sectorKey, vanillaBossSectors } from "$lib/logic/boss-markers";
+import { getBossHints, getMarkedSectors, sectorKey, vanillaBossSectors, type BossHints } from "$lib/logic/boss-markers";
 import { isLocationMarked } from "$lib/logic/locations";
 import {
+  areDungeonsMixed,
   getEntranceDestinationForEdge,
   getEntranceName,
   getEntrancesForArea,
@@ -425,24 +426,36 @@ function bossArenaAreas(): Set<string> {
   );
 }
 
+/** Every boss arena found behind a sector, nearest first. */
+export function getArenasBehindSector(sector: string): string[] {
+  const world = data.sphereWorld;
+  if (!world || !sector) return [];
+  const arenas = bossArenaAreas();
+  const found = [...walkBehindSector(sector).keys()].filter((key) => arenas.has(key)).map((key) => world.areas[key]?.name ?? "");
+  return (found.length ? found : [vanillaBossOnSector(sector)]).filter(Boolean);
+}
+
 /**
- * The boss arena found behind a sector, if one has been.
+ * The boss arena a mark on this sector is about, if it has been found.
  *
  * A mark on a sector says a required boss is behind a door there, so the mark
  * is answered when a boss arena turns up behind one - not when a dungeon does.
  * Those are the same event only while bosses sit in their own dungeons; mix
  * boss entrances into the pool and the dungeon found on a sector says nothing
  * about where its boss went.
+ *
+ * Mixed like that, a boss the seed never asks for can be behind the same sector
+ * as the one it does. So one the path hints name comes first, and any other
+ * doesn't answer the mark while they rule it out, or could still name another.
  */
 export function getBossBehindSector(sector: string): string {
-  const world = data.sphereWorld;
-  if (!world || !sector) return "";
-  const arenas = bossArenaAreas();
-
-  for (const areaKey of walkBehindSector(sector).keys()) {
-    if (arenas.has(areaKey)) return world.areas[areaKey]?.name ?? "";
-  }
-  return vanillaBossOnSector(sector);
+  const arenas = getArenasBehindSector(sector);
+  if (!arenas.length) return "";
+  const { named, hinted, waiting } = getBossHints();
+  const known = named.length ? named : hinted;
+  const answer = arenas.find((arena) => known.includes(bossNameForArena(arena)));
+  if (answer) return answer;
+  return areDungeonsMixed() && (named.length || waiting) ? "" : arenas[0];
 }
 
 let markerIslandCache: { world: unknown; entrances: TrackerEntrance[]; islands: Set<string> } | null = null;
@@ -626,20 +639,21 @@ function bossNameForArena(arena: string): string {
  * no boss.
  *
  * A mark is the player recording that a required boss is behind a door here,
- * so once the door is walked the boss it leads to is a required one. Until
- * then the mark says only that one of the six is behind it, which is what
- * `unresolved` counts.
+ * so once the door is walked the boss it leads to is a required one, unless the
+ * path hints say otherwise (getBossBehindSector). Until then the mark says only
+ * that one of the six is behind it, which is what `unresolved` counts.
  */
 export function getMarkedRequiredBosses(): { bosses: string[]; unresolved: number } {
   // One walk per mark is a few milliseconds, and this is asked on every
   // reachability miss - so it is held against the same walk context the paths
   // are, which is rebuilt exactly when something that could move a boss
-  // changes. The marks themselves are not in that signature, so they are
-  // compared here.
+  // changes. The marks themselves are not in that signature, nor is what the
+  // hints say of the bosses, so they are compared here.
   const context = pathCache();
   const sectors = getMarkedSectors();
   const marks = sectors.join("|");
-  if (markedBossCache && markedBossCache.context === context && markedBossCache.marks === marks) {
+  const bossHints = getBossHints();
+  if (markedBossCache?.context === context && markedBossCache.marks === marks && markedBossCache.bossHints === bossHints) {
     return markedBossCache.value;
   }
 
@@ -652,11 +666,16 @@ export function getMarkedRequiredBosses(): { bosses: string[]; unresolved: numbe
   });
 
   const value = { bosses: [...bosses], unresolved };
-  markedBossCache = { context, marks, value };
+  markedBossCache = { context, marks, bossHints, value };
   return value;
 }
 
-let markedBossCache: { context: PathCache; marks: string; value: { bosses: string[]; unresolved: number } } | null = null;
+let markedBossCache: {
+  context: PathCache;
+  marks: string;
+  bossHints: BossHints;
+  value: { bosses: string[]; unresolved: number };
+} | null = null;
 
 /**
  * Which bosses the seed makes you beat, as the logic's <Boss>_Required
@@ -665,7 +684,8 @@ let markedBossCache: { context: PathCache; marks: string; value: { bosses: strin
  * Race Mode picks a few dungeons and only their bosses have to fall, but a
  * config generated for a race does not say which (that is the thing being
  * raced for), so the tracker loads with all six required and would hold out
- * for bosses this seed never asks about. The sector marks hold what the hints
+ * for bosses this seed never asks about. Path hints naming every one of them
+ * are the answer by themselves. Otherwise the sector marks hold what the hints
  * said - put there by the player, or by the hints themselves where bosses stay
  * home (boss-markers.ts) - so they are the answer - but only
  * once they are a complete answer. A mark whose boss has not been found yet,
@@ -679,6 +699,8 @@ export function getRequiredBossOptions(): Record<string, boolean> {
   // A config that does list them has already been applied at load, and it
   // knows better than anything inferred from marks.
   if (data.requiredBosses.size) return {};
+  const { named } = getBossHints();
+  if (named.length) return toRequiredBossOptions(named);
 
   // Asked before the marks are walked: fewer marks than the seed requires
   // dungeons already means some required boss is unnamed, whoever they are.
@@ -688,10 +710,11 @@ export function getRequiredBossOptions(): Record<string, boolean> {
   const { bosses, unresolved } = getMarkedRequiredBosses();
   if (unresolved || bosses.length < required) return {};
 
-  const marked = new Set(bosses.map(normalize));
-  return Object.fromEntries(
-    Object.entries(REQUIRED_BOSS_OPTION_KEYS).map(([boss, optionKey]) => [optionKey, marked.has(normalize(boss))])
-  );
+  return toRequiredBossOptions(bosses);
+}
+
+function toRequiredBossOptions(bosses: string[]): Record<string, boolean> {
+  return Object.fromEntries(Object.entries(REQUIRED_BOSS_OPTION_KEYS).map(([boss, optionKey]) => [optionKey, bosses.includes(boss)]));
 }
 
 /**

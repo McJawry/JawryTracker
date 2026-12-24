@@ -16,7 +16,7 @@ import { getEffectiveEntranceMappings, getEntranceConnection, getEntrancesForAre
 // cycle is only ever walked at call time - neither module runs the other's
 // code while it is still loading - and the alternative was a second copy of
 // the walk that finds the boss behind a marked sector.
-import { getMarkedSectors } from "$lib/logic/boss-markers";
+import { getBossHints, getMarkedSectors } from "$lib/logic/boss-markers";
 import { getDefeatedBossEvents, getRequiredBossOptions } from "$lib/logic/entrance-paths";
 import { checked } from "$lib/state/checked.svelte";
 import { data } from "$lib/state/data.svelte";
@@ -316,8 +316,8 @@ const getSeedOptions = memoizeOnStateEpoch((): Record<string, unknown> => ({ ...
 
 /**
  * Whether the run has to beat this boss, asked the way the sphere calculation
- * asks it: the config's list where it has one, otherwise the sector marks once
- * they name every required boss. Anything deciding what the calculation's
+ * asks it: the config's list where it has one, otherwise the path hints or the
+ * sector marks once they name every required boss. Anything deciding what the calculation's
  * answer means has to use this - reading the config alone called Jalhalla
  * required in every race seed, whose configs never list them.
  */
@@ -461,6 +461,7 @@ function computeReachabilityContextKey(options: ReachabilityOptions): string {
     // six heart containers are a couple of lookups. The entrances that turn a
     // mark into a named boss are already above.
     highlightedSectors: getMarkedSectors().map(normalize).sort(),
+    bossHints: getBossHints(),
     defeatedBosses: options.ignoreDefeatedBosses ? "ignored" : getDefeatedBossEvents().map(normalize)
   });
 }

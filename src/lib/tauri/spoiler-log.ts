@@ -11,7 +11,7 @@ import { areChartsRandomized, assignChartToSector, isChartAcquired, sectorKey } 
 import { loadReferenceData } from "$lib/logic/data-loading";
 import { clearDeadLocations } from "$lib/logic/dead-locations";
 import { connectEntrance, getShuffledEntrances } from "$lib/logic/entrances";
-import { getBossBehindSector } from "$lib/logic/entrance-paths";
+import { getArenasBehindSector } from "$lib/logic/entrance-paths";
 import { data } from "$lib/state/data.svelte";
 import { getAvailableLocations } from "$lib/logic/locations";
 import { getRandomStartingItemCount, refreshSphereStartingGear } from "$lib/logic/sphere-logic-loading";
@@ -88,7 +88,7 @@ function getRandomStartingItems(log: SpoilerLog): string[] {
 function markRequiredBossSectors(log: SpoilerLog): void {
   if (normalize(String(data.sphereOptions.progression_dungeons ?? "")) !== "race mode") return;
   const arenas = new Set(log.defeatedBosses.map((boss) => normalize(`${boss} Battle Arena`)));
-  sphere.highlightedSectors = data.sectors.filter((sector) => arenas.has(normalize(getBossBehindSector(sector))));
+  sphere.highlightedSectors = data.sectors.filter((sector) => getArenasBehindSector(sector).some((arena) => arenas.has(normalize(arena))));
   saveSphereState();
 }
 
