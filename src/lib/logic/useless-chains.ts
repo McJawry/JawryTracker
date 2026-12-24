@@ -12,25 +12,17 @@ import {
   disconnectExit,
   getCoupledEdge,
   getEntranceConnection,
-  getEntranceName,
   getExits,
-  getReverseEntranceName,
-  getShuffledEntrances,
   isEntranceConnected,
   isEntranceUseless,
   setEntranceUseless,
   type TrackerEntrance
 } from "$lib/logic/entrances";
 import { getAvailableLocations, isLocationMarked } from "$lib/logic/locations";
-import { getSphereTraversableExitSet } from "$lib/logic/sphere-calculation";
+import { isSamePath, readRecordedPaths, type RecordedPath } from "$lib/logic/recorded-paths";
 import { data } from "$lib/state/data.svelte";
 
 const normalize = WWRSphereEngine.normalize;
-
-interface RecordedPath {
-  source: TrackerEntrance;
-  exit: TrackerEntrance;
-}
 
 /** Marks an entrance useless along with the recorded paths that only led to it, or brings them all back. */
 export function setPathUseless(entrance: TrackerEntrance, useless: boolean): void {
@@ -93,13 +85,6 @@ function leadsIntoUselessChain(source: TrackerEntrance): boolean {
   return chains.doors.some((door) => !isSamePath(door, path) && chains.isCrossed(door) && chains.leadsTo(path.exit, door));
 }
 
-/** Whether an entrance is the path's own, or coupled, the way back along it. */
-function isSamePath(door: TrackerEntrance, { source }: RecordedPath): boolean {
-  const edge = normalize(source.name);
-  const key = normalize(door.name);
-  return key === edge || key === getCoupledEdge(edge);
-}
-
 /**
  * The entrances to cross out with this one: what leads to it, what leads to
  * those, and so on back. An entrance is only crossed out when coming out where
@@ -143,12 +128,9 @@ function getPathsLeadingTo(entrance: TrackerEntrance, useless: boolean): Tracker
 
 /** The recorded paths and what is left where they come out, as things stand. */
 function readChains() {
-  const areas = data.sphereWorld?.areas;
-  if (!areas) return null;
-
-  const doors = getShuffledEntrances();
-  const shuffled = new Set(doors.map((door) => normalize(door.name)));
-  const paths: RecordedPath[] = getExits().flatMap(({ exit, source }) => (source ? [{ exit, source }] : []));
+  const recorded = readRecordedPaths();
+  if (!recorded) return null;
+  const { areas, doors, paths, isSailable, getPlace, leadsTo } = recorded;
   // By the world's names for them, which a few of the tracker's differ from.
   const logicNames = data.sphereWorld?.locationLogicNames;
   const remaining = new Set(
@@ -156,8 +138,6 @@ function readChains() {
       .filter((location) => !isLocationMarked(location))
       .map((location) => logicNames?.[normalize(location)] ?? normalize(location))
   );
-  const sailable = getSailableAreas(areas, shuffled);
-  const isSailable = (area: string) => sailable.has(normalize(area));
 
   /** Ones about to be marked count as marked. */
   const crossed = new Set<string>();
@@ -166,24 +146,6 @@ function readChains() {
     crossed.add(getCoupledEdge(normalize(door.name)));
   };
   const isCrossed = (door: TrackerEntrance) => crossed.has(normalize(door.name)) || isEntranceUseless(door);
-
-  /** Everywhere you can go on to from an exit without another shuffled entrance, or the sea. */
-  const places = new Map<string, Set<string>>();
-  const getPlace = (exit: TrackerEntrance): Set<string> => {
-    const start = normalize(exit.connected);
-    let place = places.get(start);
-    if (!place) {
-      place = walk(areas, [start], (edge, into) => !shuffled.has(edge) && !sailable.has(into));
-      places.set(start, place);
-    }
-    return place;
-  };
-
-  /** Whether coming out of an exit puts you at a door. */
-  const leadsTo = (exit: TrackerEntrance, door: TrackerEntrance) =>
-    isSailable(exit.connected)
-      ? normalize(exit.connected) === normalize(door.parent) && normalize(exit.name) === normalize(getReverseEntranceName(door))
-      : getPlace(exit).has(normalize(door.parent));
 
   /** Whether everything a path comes out to is checked or crossed out. */
   const isDoneWith = (path: RecordedPath) => {
@@ -206,30 +168,6 @@ function readChains() {
 function isWayBackToSea(door: TrackerEntrance, isSailable: (area: string) => boolean): boolean {
   if (data.sphereOptions?.decouple_entrances || !door.isReverse || !isEntranceConnected(door)) return false;
   return isSailable(getEntranceConnection(door));
-}
-
-/** The islands, and what you can get to from them now without a shuffled entrance. */
-function getSailableAreas(areas: Record<string, SphereArea>, shuffled: Set<string>): Set<string> {
-  const open = getSphereTraversableExitSet();
-  const islands = Object.values(areas).filter((area) => area.island && normalize(area.island) === normalize(area.name));
-  return walk(areas, islands.map((area) => normalize(area.name)), (edge) => !shuffled.has(edge) && open.has(edge));
-}
-
-function walk(
-  areas: Record<string, SphereArea>,
-  from: string[],
-  canPass: (edge: string, into: string) => boolean
-): Set<string> {
-  const reached = new Set(from);
-  // A set hands its loop what is added to it on the way, so this goes on until nothing new turns up.
-  reached.forEach((key) => {
-    const area = areas[key];
-    Object.values(area?.exits ?? {}).forEach((exit) => {
-      const into = normalize(exit.name);
-      if (canPass(normalize(getEntranceName(area.name, exit.name)), into)) reached.add(into);
-    });
-  });
-  return reached;
 }
 
 function getAreaLocations(area: SphereArea | undefined): string[] {

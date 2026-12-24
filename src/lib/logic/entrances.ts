@@ -875,6 +875,20 @@ function getRegionCell(region: string): AreaCell | null {
   return sector ? { areaName: sector, targetKind: "sector" } : null;
 }
 
+/** The cell whose entrance list an entrance is in. */
+export function getEntranceListCell(entrance: TrackerEntrance): AreaCell | null {
+  return getFirstCell(findEntranceRegions(entrance.parent));
+}
+
+/** The cell whose exit list an exit is in. */
+export function getExitListCell(exit: TrackerEntrance): AreaCell | null {
+  return getFirstCell(findUsualRegions(exit.connected));
+}
+
+function getFirstCell(regions: string[]): AreaCell | null {
+  return regions.map(getRegionCell).find((cell) => cell !== null) ?? null;
+}
+
 /**
  * Whose list to carry on from after walking through a recorded entrance.
  *

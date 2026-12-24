@@ -15,6 +15,9 @@
   import TrackingSummaryPanel from "./TrackingSummaryPanel.svelte";
   import LocationDropList from "$lib/components/shared/LocationDropList.svelte";
   import EntranceListToggle from "$lib/components/map/EntranceListToggle.svelte";
+  import PathMenu from "$lib/components/map/PathMenu.svelte";
+  import ShowPathButton from "$lib/components/map/ShowPathButton.svelte";
+  import { hasShuffledEntrances } from "$lib/logic/entrances";
   import { data } from "$lib/state/data.svelte";
   import { ui, closeLocationDropList, armLocationForItemAssignment } from "$lib/state/ui.svelte";
 
@@ -68,6 +71,7 @@
   <div class="main-tracker-toolbar-row">
     <MapToolbar />
     <EntranceListToggle />
+    <ShowPathButton />
     <RaceViewSwitcher />
   </div>
 
@@ -85,7 +89,9 @@
       {/if}
       <!-- Rendered here rather than at the app root so it fills the map
            area instead of floating over the page as a positioned overlay. -->
-      {#if ui.locationDropList}
+      {#if ui.pathMenuOpen && hasShuffledEntrances()}
+        <PathMenu />
+      {:else if ui.locationDropList}
         <LocationDropList
           areaName={ui.locationDropList.areaName}
           targetKind={ui.locationDropList.targetKind}

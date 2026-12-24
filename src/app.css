@@ -2146,6 +2146,20 @@ body.stream-mode .empty-state {
   min-width: 0;
 }
 
+/* With every runner's button the row can be more than a small window fits. The
+   toolbar's spare width goes first, then those go on a second line rather than
+   off the edge. */
+.main-tracker-toolbar-row:has(.race-view-switcher) {
+  flex-wrap: wrap;
+  row-gap: 4px;
+}
+
+.main-tracker-toolbar-row:has(.race-view-switcher) .map-toolbar {
+  flex: 1 1 auto;
+  width: auto;
+  max-width: calc(var(--map-size) + var(--map-side-tab-width) + 5px);
+}
+
 /* A race host's: the runners' runs combined, or one runner's to look at.
    The toolbar's own buttons, so they read as plainly as Clear dead. */
 .race-view-switcher {

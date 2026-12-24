@@ -67,7 +67,7 @@
   import { getStaticSectorIcons } from "$lib/logic/map-icons";
   import MapIcon from "$lib/components/map/MapIcon.svelte";
   import { openLocationDropList, ui } from "$lib/state/ui.svelte";
-  import { onDestroy, untrack } from "svelte";
+  import { onDestroy, tick, untrack } from "svelte";
   import { dropDraggedItemOnLocation } from "$lib/logic/item-drag";
   import {
     showRequirementTooltip,
@@ -113,6 +113,7 @@
   /** The entrance whose exit was just chosen, until the list moves on. */
   let justRecorded = $state<TrackerEntrance | null>(null);
   let entranceColumn = $state<HTMLElement | null>(null);
+  let shownDoor = $state("");
 
   // The whole-game entrance list has no location half to open on.
   $effect(() => {
@@ -137,6 +138,23 @@
       justRecorded = null;
       hideRequirementTooltip();
       clearHoveredRowName();
+    });
+  });
+
+  // Opened at one entrance or exit (Show path's Go to): its list, scrolled to
+  // it, and lit up for a moment to be found among the others.
+  $effect(() => {
+    const door = ui.locationDropList?.door;
+    if (!door) return;
+    untrack(() => {
+      setView("entrances");
+      shownDoor = door;
+    });
+    void tick().then(() => {
+      const row = [...(entranceColumn?.children ?? [])].find((child) => (child as HTMLElement).dataset.door === door);
+      if (!entranceColumn || !row) return;
+      const { offsetTop, offsetHeight } = row as HTMLElement;
+      entranceColumn.scrollTop = offsetTop - (entranceColumn.clientHeight - offsetHeight) / 2;
     });
   });
 
@@ -267,6 +285,7 @@
     view = next;
     filter = "";
     justRecorded = null;
+    shownDoor = "";
     if (next !== "targets") selectedEntrance = null;
     if (next !== "sources") selectedExit = null;
   }
@@ -550,9 +569,9 @@
       {#if !exits.length}
         <p class="location-drop-empty">No exits here.</p>
       {/if}
-      <div class="location-drop-column entrance-drop-column">
+      <div class="location-drop-column entrance-drop-column" bind:this={entranceColumn}>
         {#each exitList as { exit, source, label, useless } (exit.name)}
-          <div class="entrance-drop-row">
+          <div class="entrance-drop-row" class:door-shown={exit.name === shownDoor} data-door={exit.name}>
             <!-- Right-clicking is for the entrance that leads here, so it does
                  nothing until there is one. -->
             <button
@@ -592,7 +611,7 @@
       <div class="location-drop-column entrance-drop-column" bind:this={entranceColumn}>
         {#each entranceList as entrance (entrance.name)}
           {@const useless = uselessEntrances.has(entrance)}
-          <div class="entrance-drop-row">
+          <div class="entrance-drop-row" class:door-shown={entrance.name === shownDoor} data-door={entrance.name}>
             <button
               type="button"
               class="location-drop-option entrance-drop-option"
@@ -724,6 +743,17 @@
     display: flex;
     align-items: center;
     gap: 4px;
+  }
+
+  .entrance-drop-row.door-shown {
+    border-radius: 3px;
+    animation: door-shown 0.6s ease-in-out 3;
+  }
+
+  @keyframes door-shown {
+    50% {
+      background: rgba(255, 255, 255, 0.85);
+    }
   }
 
   .entrance-drop-option {

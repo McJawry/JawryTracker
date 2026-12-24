@@ -14,6 +14,14 @@ export interface LocationDropListState {
   targetKind: "sector" | "area" | "all" | "all-entrances";
   x: number;
   y: number;
+  /** An entrance or exit to open the list at, by its edge name. */
+  door?: string;
+}
+
+/** An entrance or exit, by its edge name: every edge is both, the way through it and where it comes out. */
+export interface PathDoor {
+  side: "entrance" | "exit";
+  name: string;
 }
 
 export interface DungeonDragState {
@@ -68,6 +76,10 @@ export const ui: {
   pendingEntranceAssignment: string | null;
   /** The chart menu, laid over the Item Tracker. */
   chartMenuOpen: boolean;
+  /** Show path, over the map as the location lists are - one or the other. */
+  pathMenuOpen: boolean;
+  /** What its path was looked up by, kept while it's closed; null while searching. */
+  pathMenuDoor: PathDoor | null;
   /**
    * In a seed that shuffles the charts: the chart whose island the map is
    * asking for. The next sector clicked is the answer.
@@ -138,6 +150,8 @@ export const ui: {
   pendingLocationForItemAssignment: readPendingLocation(),
   pendingEntranceAssignment: null,
   chartMenuOpen: false,
+  pathMenuOpen: false,
+  pathMenuDoor: null,
   pendingChartAssignment: null,
   itemDrag: null,
   dungeonDrag: null,
@@ -247,6 +261,7 @@ export function armChartAssignment(chart: string): void {
   clearPendingEntranceAssignment();
   ui.highlightSectorMode = false;
   closeLocationDropList();
+  closePathMenu();
   ui.pendingChartAssignment = chart;
 }
 
@@ -279,7 +294,32 @@ export function openLocationDropList(areaName: string, targetKind: "sector" | "a
     return;
   }
   clearPendingChartAssignment();
+  closePathMenu();
   ui.locationDropList = { areaName, targetKind, x, y };
+}
+
+export function closePathMenu(): void {
+  ui.pathMenuOpen = false;
+}
+
+/** Closed and opened again, it shows the same path. */
+export function togglePathMenu(): void {
+  const open = !ui.pathMenuOpen;
+  closeLocationDropList();
+  clearPendingChartAssignment();
+  ui.pathMenuOpen = open;
+}
+
+export function showPathOf(door: PathDoor | null): void {
+  ui.pathMenuDoor = door;
+}
+
+/** An entrance or exit in the list it's in, or in the list of them all if no area has it. */
+export function openDoorInList(door: PathDoor, cell: { areaName: string; targetKind: "sector" | "area" } | null): void {
+  clearPendingChartAssignment();
+  closePathMenu();
+  ui.showExits = door.side === "exit";
+  ui.locationDropList = { ...(cell ?? { areaName: "", targetKind: "all-entrances" }), x: 0, y: 0, door: door.name };
 }
 
 /** Every location found so far, in one list. */
@@ -289,6 +329,7 @@ export function openAllLocationsList(): void {
     return;
   }
   clearPendingChartAssignment();
+  closePathMenu();
   ui.locationDropList = { areaName: "", targetKind: "all", x: 0, y: 0 };
 }
 
@@ -299,6 +340,7 @@ export function openAllEntrancesList(): void {
     return;
   }
   clearPendingChartAssignment();
+  closePathMenu();
   ui.locationDropList = { areaName: "", targetKind: "all-entrances", x: 0, y: 0 };
 }
 
