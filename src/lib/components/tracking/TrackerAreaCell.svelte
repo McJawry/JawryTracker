@@ -26,7 +26,7 @@
   } from "$lib/state/ui.svelte";
   import { TRACKED_AREAS } from "$lib/gameData";
   import { getSectorHints, getStaticSectorIcons, getAreaHints } from "$lib/logic/map-icons";
-  import { assignDungeonToSector, canSectorHoldDungeon } from "$lib/logic/entrances";
+  import { assignDungeonToSector, canSectorHoldDungeon, getEntrancesForArea } from "$lib/logic/entrances";
   import { areChartsRandomized, assignChartToSector, getChartForSector } from "$lib/logic/chart-tracking";
   import { itemImage } from "$lib/logic/images";
   import { getMarkedSectors, toggleSectorMark } from "$lib/logic/boss-markers";
@@ -43,6 +43,7 @@
     onEntranceBadgeClear,
     hintIconsOutside = false,
     dimmed = false,
+    foolish = false,
     mark = null
   }: {
     areaName: string;
@@ -57,6 +58,8 @@
     hintIconsOutside?: boolean;
     /** The artwork darkened - its location count left as it is. */
     dimmed?: boolean;
+    /** Hinted foolish, with nothing left to go there for. A sector gets a cross over it. */
+    foolish?: boolean;
     /** A dungeon's boss: crossed out as not required, or checked as beaten. */
     mark?: "cross" | "check" | null;
   } = $props();
@@ -167,9 +170,11 @@
     if (ui.itemDrag) return;
     if ((event.target as HTMLElement).closest("button")) return;
     // In mark mode the area is marked foolish instead - a "no" line, which
-    // checks off what a hint means by the area, whatever its list shows.
+    // checks off what a hint means by the area, whatever its list shows. One
+    // with only entrances can be foolish too: for what's behind them.
     if (ui.markStartingMode) {
-      if (getAreaLocationChoices(areaName, targetKind).length) toggleFoolishMark("area", getFoolishMarkName(areaName, targetKind));
+      const name = getFoolishMarkName(areaName, targetKind);
+      if (getAreaLocationChoices(areaName, targetKind).length || getEntrancesForArea(name).length) toggleFoolishMark("area", name);
       return;
     }
     const locations = getListedAreaLocations(areaName, targetKind);
@@ -187,7 +192,11 @@
   class:sector-blocked={Boolean(blockedReason)}
   class:dimmed
   style={background ? `background-image: url(${background})` : ""}
-  title={blockedReason ? `${areaName} - ${blockedReason}` : areaName}
+  title={blockedReason
+    ? `${areaName} - ${blockedReason}`
+    : foolish
+      ? `${areaName} - foolish: nothing useful here or behind its entrances`
+      : areaName}
   data-area-name={areaName}
   data-target-kind={targetKind}
   onclick={handleClick}
@@ -195,6 +204,12 @@
   onmouseenter={() => showHoveredRowName(sectorChart ? `${areaName} - ${sectorChart}` : areaName)}
   onmouseleave={clearHoveredRowName}
 >
+  {#if foolish && targetKind === "sector"}
+    <!-- First, so the hints, markers and count are drawn over it. -->
+    <svg class="sector-foolish-cross" viewBox="0 0 24 24" preserveAspectRatio="none" aria-label="Foolish">
+      <path d="M3 3 L21 21 M21 3 L3 21" />
+    </svg>
+  {/if}
   {#if label}
     <div class="tracker-area-label" style="font-size: {fontSize}">{label}</div>
   {/if}

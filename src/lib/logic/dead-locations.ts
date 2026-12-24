@@ -215,7 +215,7 @@ export interface DungeonLook {
  * and a required one whose boss is beaten is dimmed with a check. Only a
  * required one gets the check: Clear dead checks off the heart containers of
  * dungeons it rules out, so any other checked one may mean nothing was beaten
- * - it's just dimmed, as done.
+ * - it's just dimmed, as done. Outside race mode, a foolish one is crossed out.
  *
  * What's known of each dungeon is this tracker's own, unless `requirements`
  * says otherwise - a race's browser source has the host's.
@@ -227,16 +227,26 @@ export function getDungeonLooks(given?: Record<string, DungeonRequirement>): Rec
   } catch {
     // Before the seed's logic has loaded, nothing is known about them.
   }
+  const foolish = getFoolishDungeons();
   return Object.fromEntries(
     Object.entries(DUNGEON_REQUIRED_BOSSES).map(([dungeon, vanillaBoss]): [string, DungeonLook] => {
       const known = requirements[dungeon];
       const boss = known ? known.boss : vanillaBoss;
       const beaten = Boolean(boss) && isLocationMarked(BOSS_LOCATIONS[boss] ?? "");
-      if (known?.requirement === "unrequired") return [dungeon, { dimmed: true, mark: "cross" }];
+      if (known?.requirement === "unrequired" || foolish.has(dungeon)) return [dungeon, { dimmed: true, mark: "cross" }];
       if (beaten) return [dungeon, { dimmed: true, mark: known?.requirement === "required" ? "check" : null }];
       return [dungeon, { dimmed: false, mark: null }];
     })
   );
+}
+
+/** How many bosses the seed makes you beat - none outside race mode. */
+export function getRequiredBossCount(): number {
+  return isRaceMode() ? data.requiredBosses.size || Number(data.sphereOptions.num_required_dungeons) || 0 : 0;
+}
+
+function isRaceMode(): boolean {
+  return normalize(String(data.sphereOptions?.progression_dungeons ?? "")) === "race mode";
 }
 
 function decideRequirements(): {
@@ -245,8 +255,7 @@ function decideRequirements(): {
 } {
   const bosses = Object.keys(REQUIRED_BOSS_OPTION_KEYS);
   const facts = getDungeonFacts();
-  const raceMode = normalize(String(data.sphereOptions.progression_dungeons ?? "")) === "race mode";
-  if (!raceMode) {
+  if (!isRaceMode()) {
     return {
       bosses: Object.fromEntries(bosses.map((boss) => [boss, "unrequired"])),
       dungeons: Object.fromEntries(facts.map((dungeon) => [dungeon.name, { requirement: "unknown", boss: dungeon.boss }]))
@@ -334,7 +343,7 @@ function isNotRequiredHint(hint: Hint): boolean {
  * "no" line naming an area means it is foolish too, whether it was typed or
  * marked from the map.
  */
-function getFoolishAreaNames(): string[] {
+export function getFoolishAreaNames(): string[] {
   const named = new Map<string, string>();
   hints
     .filter((hint) => !hint.needsReview)
@@ -346,6 +355,25 @@ function getFoolishAreaNames(): string[] {
         .forEach((check) => named.set(normalize(check.name), check.name));
     });
   return [...named.values()];
+}
+
+/**
+ * The dungeons hinted foolish, by name or by the island they are entered from.
+ * None in race mode: a dungeon it leaves out holds nothing that could be
+ * foolish, so one that is has a required boss to beat.
+ */
+function getFoolishDungeons(): Set<string> {
+  if (isRaceMode()) return new Set();
+  const named = new Set(getFoolishAreaNames().map(normalize));
+  if (!named.size) return new Set();
+  const starts = data.sphereWorld?.dungeonStarts ?? {};
+  return new Set(
+    Object.keys(DUNGEON_REQUIRED_BOSSES).filter(
+      (dungeon) =>
+        named.has(normalize(dungeon)) ||
+        findEntranceIslands(starts[normalize(dungeon)] ?? "").some((island) => named.has(normalize(island)))
+    )
+  );
 }
 
 /** The single locations a "no" line names: ones that hold nothing the seed needs. */

@@ -59,6 +59,7 @@
     setPathUseless
   } from "$lib/logic/useless-chains";
   import { clearLocations, toggleLocationChecked } from "$lib/logic/locations";
+  import { getFoolishEntrances } from "$lib/logic/foolish-areas";
   import { getFoolishMarkName, toggleFoolishMark } from "$lib/logic/foolish-marks";
   import { trackerAreaImage, trackerAsset } from "$lib/logic/tracker-images";
   import { itemImage } from "$lib/logic/images";
@@ -229,6 +230,11 @@
   const matches = (haystack: string) => haystack.toLowerCase().includes(filter.trim().toLowerCase());
   const locations = $derived(filter ? allLocations.filter((location) => matches(location)) : allLocations);
 
+  // Marked useless by hand, or crossed out by a foolish hint for as long as the
+  // hint is there.
+  const foolishEntrances = $derived(getFoolishEntrances());
+  const isCrossedOut = (entrance: TrackerEntrance) => foolishEntrances.has(entrance.name) || isEntranceUseless(entrance);
+
   // Upstream filters an entrance on its original name as well as the area it
   // connects to, so typing an area name finds every entrance leading there.
   const matchingEntrances = $derived(
@@ -236,13 +242,13 @@
   );
   // Crossed-out entrances go to the bottom, out of the way of the ones still
   // worth trying. Both halves keep the order they came in.
-  const uselessEntrances = $derived(new Set(matchingEntrances.filter(isEntranceUseless)));
+  const uselessEntrances = $derived(new Set(matchingEntrances.filter(isCrossedOut)));
   const entranceList = $derived([
     ...matchingEntrances.filter((entrance) => !uselessEntrances.has(entrance)),
     ...uselessEntrances
   ]);
   // An exit is crossed out with the entrance that leads to it.
-  const isExitUseless = ({ source }: TrackerExit) => Boolean(source && isEntranceUseless(source));
+  const isExitUseless = ({ source }: TrackerExit) => Boolean(source && isCrossedOut(source));
   const exitList = $derived.by(() => {
     const rows = exits.map((row) => ({ ...row, label: getExitListLabel(row), useless: isExitUseless(row) }));
     const matching = filter
@@ -264,7 +270,7 @@
       .map((source) => {
         const current = isEntranceConnected(source);
         const reachable = isSphereExitTraversable(source.parent, source.connected);
-        const useless = isEntranceUseless(source);
+        const useless = isCrossedOut(source);
         const rank = current ? 0 : useless ? 3 : reachable ? 1 : 2;
         return { source, label: getDoorSideLabel(source), current, reachable, useless, rank };
       })
@@ -378,15 +384,25 @@
 
   /**
    * Right-clicking an entrance crosses it out as useless, and again brings it
-   * back. What only led to it goes with it (useless-chains.ts).
+   * back. What only led to it goes with it (useless-chains.ts). One a foolish
+   * hint crosses out has no mark to take off, unless it was marked as well.
    */
   function toggleUseless(entrance: TrackerEntrance) {
-    if (ui.itemDrag) return;
+    if (ui.itemDrag || (foolishEntrances.has(entrance.name) && !isEntranceUseless(entrance))) return;
     setPathUseless(entrance, !isEntranceUseless(entrance));
     // The row has just moved out from under the pointer, which is not
     // something it hears about.
     hideRequirementTooltip();
     clearHoveredRowName();
+  }
+
+  /** What right-clicking an entrance does, for its row's title. */
+  function describeUseless(entrance: TrackerEntrance, name = "it"): string {
+    const foolish = foolishEntrances.has(entrance.name);
+    if (!isEntranceUseless(entrance)) return foolish ? "useless: foolish" : `right-click to mark ${name} useless`;
+    return foolish
+      ? "useless: foolish, and marked by you - right-click to take your mark off"
+      : "marked useless, right-click to bring it back";
   }
 
   /** Right-clicking an exit: that is where the entrance led, and it's useless. */
@@ -586,7 +602,7 @@
               class:entrance-useless={useless}
               title={!source
                 ? `${exit.name} - click to set which entrance leads here`
-                : `${exit.name}, reached from ${source.name} - ${useless ? "marked useless, right-click to bring it back" : "right-click to mark that entrance useless"}`}
+                : `${exit.name}, reached from ${source.name} - ${describeUseless(source, "that entrance")}`}
               onclick={() => openSources(exit)}
               oncontextmenu={() => source && toggleUseless(source)}
               onmouseenter={(event) => {
@@ -623,9 +639,7 @@
               class:inaccessible={!isSphereExitTraversable(entrance.parent, entrance.connected)}
               class:entrance-known={isEntranceConnected(entrance)}
               class:entrance-useless={useless}
-              title={useless
-                ? `${entrance.name} - marked useless, right-click to bring it back`
-                : `${entrance.name} - right-click to mark it useless`}
+              title="{entrance.name} - {describeUseless(entrance)}"
               onclick={() => openTargets(entrance)}
               oncontextmenu={() => toggleUseless(entrance)}
               onmouseenter={(event) => {

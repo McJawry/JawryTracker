@@ -8,6 +8,7 @@
   import { data } from "$lib/state/data.svelte";
   import { areChartsRandomized } from "$lib/logic/chart-tracking";
   import { clearDungeonAssignment, connectEntrance, getEffectiveEntranceMappings } from "$lib/logic/entrances";
+  import { getFoolishSectors } from "$lib/logic/foolish-areas";
   import { describeLastDungeonEntranceReason, getLastDungeonEntrances } from "$lib/logic/last-dungeon-entrance";
   import { WWRSphereEngine } from "$lib/logic";
   import { DUNGEON_ENTRANCE_TRACKERS } from "$lib/gameData";
@@ -48,6 +49,8 @@
       getLastDungeonEntrances().find((last) => last.door.name === offered.door && last.target.name === offered.target) ?? null
     );
   });
+
+  const foolishSectors = $derived(getFoolishSectors());
 
   function acceptLastDungeonEntrance() {
     const last = lastDungeonEntrance;
@@ -103,6 +106,7 @@
     <TrackerAreaCell
       areaName={sector}
       targetKind="sector"
+      foolish={foolishSectors.has(sector)}
       entranceBadges={entrancesFor(sector)}
       onEntranceBadgeClear={clearDungeonAssignment}
     />

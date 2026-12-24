@@ -181,6 +181,15 @@ The map shows all 49 sectors of the Great Sea.
   - A **-** means the seed puts no locations there, and it has no shuffled entrances either.
 - **Hint icons** show the items your notes place in that sector. **Ho Ho** and **Blue Chu**
   markers sit along the top and fade once marked.
+- A **red cross** over a sector means it's foolish, from a `foolish` line or a `no` line naming it.
+  Nothing useful is there or behind its entrances, so there's no point in going back in when
+  another entrance brings you out there. These foolish sectors aren't crossed out:
+  - One marked as leading to a required boss, or known to, until that boss is beaten.
+  - One with an entrance that turned out to lead to a part of another area you can't sail to, like
+    the top of Overlook Island, until nothing is left to do there. The hint doesn't cover it.
+  - Any of them, in race mode, when the seed has fewer path hints than required bosses. A boss
+    nothing hints at could be behind any of them, so one is only crossed out once every entrance
+    in it and behind it is explored or marked useless, and nothing useful turned up.
 - **Left-click** a sector to open its [location list](#location-lists).
 - **Right-click** a sector to clear it: every location in it is marked checked.
 - Dungeon abbreviations on a sector show which dungeon entrance you placed there. Right-click
@@ -229,6 +238,10 @@ toggles it, and right-clicking it starts recording an item.
   - A path you record later that leads straight to a useless entrance is marked by itself, when
     there's nothing else left where it comes out. Changing or forgetting that path brings the
     entrance back.
+  - The entrances of a foolish area that's [crossed out on the map](#sea-chart) are crossed out
+    too, with the ones in the rooms behind it, and so is any path you've recorded that only leads
+    there. They come back if you take the hint away, or if the area stops being crossed out.
+    Right-clicking one only takes off a mark of your own.
   - After you choose where an entrance led, **Go to exit area →** opens the entrance list of the
     island or dungeon you came out in. It isn't shown when the exit's own entrances are already in
     the list you have open, as they are for a house, cave or boss arena.
@@ -292,6 +305,9 @@ The row under the map holds the six dungeons and four other areas: **Mailbox**, 
 **Hyrule** and **Ganon's Tower**. They work like map sectors: click one for its location list,
 right-click to clear it.
 
+- A foolish area here is dimmed and crossed out when a foolish sector would be. So is a foolish dungeon, or
+  one entered from a foolish island, except in race mode: a foolish dungeon there still has a
+  required boss to beat.
 - The dungeons show what race mode is known to ask of them, as the race grid layout does. A
   dungeon left out is dimmed and crossed out, once path hints, chart marks or the seed's number
   of required dungeons show which ones they are. A required dungeon gets dimmed with a green

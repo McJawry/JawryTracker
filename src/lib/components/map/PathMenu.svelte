@@ -2,6 +2,7 @@
   // Show path: search for an entrance or exit, then the whole recorded chain
   // it's part of, a step per path walked. Over the map in place of a location
   // list, and made to look like one - each step's Go to opens the real one.
+  import { getFoolishEntrances } from "$lib/logic/foolish-areas";
   import { getEntranceListCell, getExitListCell } from "$lib/logic/entrances";
   import {
     getPathChain,
@@ -14,6 +15,10 @@
     type PathStep
   } from "$lib/logic/path-steps";
   import { closePathMenu, openDoorInList, showPathOf, ui, type PathDoor } from "$lib/state/ui.svelte";
+
+  // Marked useless by hand, or crossed out by a foolish hint, as in the lists.
+  const foolishEntrances = $derived(getFoolishEntrances());
+  const isCrossedOut = (link: PathLink) => foolishEntrances.has(link.entrance?.name ?? "") || isPathUseless(link);
 
   let search = $state("");
   let stepList = $state<HTMLElement | null>(null);
@@ -28,7 +33,7 @@
           link,
           label: getPathLabel(link),
           known: Boolean(link.entrance && link.exit),
-          useless: isPathUseless(link)
+          useless: isCrossedOut(link)
         }))
   );
   // Only the recorded ones until something is typed: the rest are far more,
@@ -94,7 +99,7 @@
     <button
       type="button"
       class="location-drop-action path-other-way"
-      class:path-useless={isPathUseless(link)}
+      class:path-useless={isCrossedOut(link)}
       title="Show this path instead"
       onclick={() => choose(link)}
     >
@@ -122,7 +127,7 @@
             <span
               class="path-step-name"
               class:path-open={!step.entrance || !step.exit}
-              class:path-useless={isPathUseless(step)}
+              class:path-useless={isCrossedOut(step)}
               title={[step.entrance?.name ?? "?", step.exit?.name ?? "?"].join("\ncomes out at ")}
             >
               {getDisplayLabel(step)}

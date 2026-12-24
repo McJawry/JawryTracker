@@ -127,7 +127,7 @@ function getPathsLeadingTo(entrance: TrackerEntrance, useless: boolean): Tracker
 }
 
 /** The recorded paths and what is left where they come out, as things stand. */
-function readChains() {
+export function readChains() {
   const recorded = readRecordedPaths();
   if (!recorded) return null;
   const { areas, doors, paths, isSailable, getPlace, leadsTo } = recorded;
@@ -161,7 +161,7 @@ function readChains() {
     );
   };
 
-  return { doors, paths, cross, isCrossed, leadsTo, isDoneWith };
+  return { areas, doors, paths, cross, isCrossed, isSailable, leadsTo, isDoneWith };
 }
 
 /** Coupled, the far end of another way in: back out to somewhere you can sail to. */
