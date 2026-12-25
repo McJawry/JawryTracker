@@ -7,11 +7,15 @@
 // The part that surprises people is that the route shown is not "the door you
 // would physically use". Every island works out its own route to every room,
 // measured in *shuffled* entrances - ordinary doors within a layer are free -
-// and each route carries how much of it can currently be walked. The route
-// displayed is then the most logical one, then the one starting in the area
-// whose list you are reading, and only then the shortest. That is why two
-// chests in one dungeon can name different doors: the shorter route to one of
-// them passes through a leg you cannot presently take.
+// and each route carries how much of it can currently be walked. The best is
+// then the most logical one, then the one starting in the area whose list you
+// are reading, and only then the shortest. That is why two chests in one
+// dungeon can name different doors: the shorter route to one of them passes
+// through a leg you cannot presently take.
+//
+// One departure from upstream: a check listed under several islands shows each
+// list its own route, since the best one can start across the sea from the
+// island you are reading about - see routeFor.
 import { WWRSphereEngine } from "$lib/logic";
 import type { SphereWorld } from "$lib/logic";
 import { BOSS_LOCATIONS, DUNGEON_REQUIRED_BOSSES, REQUIRED_BOSS_OPTION_KEYS } from "$lib/gameData";
@@ -335,35 +339,66 @@ export function clearEntrancePathCache(): void {
   cache = null;
 }
 
-function bestPathTo(areaName: string, currentArea: string, byRegion = pathCache().byRegion): EntrancePath {
+/** The doors to walk through, as a list shows them. */
+export interface EntranceRoute {
+  steps: string[];
+  /** Another route that can be walked now, while the one in `steps` can't. */
+  open: string[];
+}
+
+/** tracker_label.cpp's rule: the best route to any of these areas, from any of these regions. */
+function bestPathTo(
+  areaNames: string[],
+  currentArea: string,
+  regions: Iterable<Map<string, EntrancePath>>
+): EntrancePath {
   let best = EMPTY_PATH;
-  byRegion.forEach((paths) => {
-    const candidate = paths.get(normalize(areaName));
-    if (candidate && isBetterThan(candidate, best, currentArea)) best = candidate;
-  });
+  for (const paths of regions) {
+    areaNames.forEach((areaName) => {
+      const candidate = paths.get(normalize(areaName));
+      if (candidate && isBetterThan(candidate, best, currentArea)) best = candidate;
+    });
+  }
   return best;
 }
 
 /**
- * tracker_label.cpp's rule for a location: the best route to it across every
- * region, then improved by any better route to an area it can be reached from.
+ * The route to show in the list of `listArea`: its own if it has one, however
+ * far along it can be walked, and otherwise the best from anywhere. An own
+ * route that is blocked would leave a check looking reachable from here when
+ * it is only reachable from elsewhere, so the open one comes along with it.
  */
-export function getLocationEntrancePath(location: string, currentArea = ""): string[] {
-  if (!data.sphereWorld) return [];
-  const { byRegion, areasByLocation } = pathCache();
+function routeFor(areaNames: string[], listArea: string): EntranceRoute {
+  const { byRegion } = pathCache();
+  const best = bestPathTo(areaNames, listArea, byRegion.values());
+  const listed = byRegion.get(listArea);
+  const own = listed ? bestPathTo(areaNames, listArea, [listed]) : EMPTY_PATH;
+  // No shuffled door to name from here.
+  if (!own.list.length) return { steps: best.list, open: [] };
 
-  let best = EMPTY_PATH;
-  (areasByLocation.get(normalize(location)) ?? []).forEach((areaName) => {
-    const candidate = bestPathTo(areaName, currentArea, byRegion);
-    if (isBetterThan(candidate, best, currentArea)) best = candidate;
-  });
-  return best.list;
+  const blocked = own.logicality !== Logicality.Full && best.logicality === Logicality.Full;
+  return { steps: own.list, open: blocked ? best.list : [] };
+}
+
+/** The route to a location, as the list of `listArea` shows it. */
+export function getLocationEntrancePath(location: string, listArea = ""): EntranceRoute {
+  if (!data.sphereWorld) return { steps: [], open: [] };
+  return routeFor(pathCache().areasByLocation.get(normalize(location)) ?? [], listArea);
 }
 
 /** The same question for a door: the route to the area the door stands in. */
-export function getEntranceSourcePath(entranceName: string, currentArea = ""): string[] {
+export function getEntranceSourcePath(entranceName: string, listArea = ""): EntranceRoute {
+  return routeFor([entranceName.split(" -> ")[0] ?? ""], listArea);
+}
+
+/**
+ * The way to a door standing somewhere other than the list being read, as in
+ * the exits view, which names the door that leads to each exit. That has no
+ * route of the list's own to show, so it is always the best one.
+ */
+export function getEntrancePathFromAnywhere(entranceName: string, currentArea = ""): string[] {
   const parent = entranceName.split(" -> ")[0] ?? "";
-  return bestPathTo(parent, currentArea).list;
+  return bestPathTo([parent], currentArea, pathCache().byRegion.values()).list;
 }
 
 /**

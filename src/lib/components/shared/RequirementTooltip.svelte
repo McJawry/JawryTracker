@@ -52,6 +52,17 @@
     </ul>
   {/if}
 
+  <!-- The path above is this list's own, so say when it can't be used yet and
+       the location is only within reach from somewhere else. -->
+  {#if requirements.openPath.length}
+    <div class="requirement-section-title">Blocked for now. Open path:</div>
+    <ul class="requirement-list">
+      {#each requirements.openPath as step (step)}
+        <li class="requirement-term have">{step}</li>
+      {/each}
+    </ul>
+  {/if}
+
   {#if requirements.unknown}
     <div class="requirement-empty">No logic loaded for this location.</div>
   {:else if !requirements.terms.length}

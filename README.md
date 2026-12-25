@@ -228,6 +228,10 @@ toggles it, and right-clicking it starts recording an item.
   what was there. See [Recording where an item was found](#recording-where-an-item-was-found).
 - **Hover** a location to see its requirements. Each part is colored by whether you have it,
   and entrance paths are included when entrances are shuffled.
+  - A location listed under several areas shows each one its own path, starting there. So do the
+    entrances in an entrance list.
+  - If that path is blocked for now but another isn't, **Blocked for now. Open path** shows the
+    one you can take.
 - **Colors:**
   - Red: out of reach.
   - Faded: checked.

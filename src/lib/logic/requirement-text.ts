@@ -13,9 +13,15 @@ import {
   findEntranceRouteTo,
   getDungeonEntranceNameForSector,
   getEffectiveEntranceMappings,
-  getLocationWorldArea
+  getLocationWorldArea,
+  getSectorAreaName
 } from "$lib/logic/entrances";
-import { getEntranceSourcePath, getLocationEntrancePath } from "$lib/logic/entrance-paths";
+import {
+  getEntrancePathFromAnywhere,
+  getEntranceSourcePath,
+  getLocationEntrancePath,
+  type EntranceRoute
+} from "$lib/logic/entrance-paths";
 import { data } from "$lib/state/data.svelte";
 import { settings } from "$lib/state/settings.svelte";
 import { ui } from "$lib/state/ui.svelte";
@@ -66,6 +72,8 @@ export interface LocationRequirements {
    * the run, which is what the randomizer's own tracker shows.
    */
   entrancePath: string[];
+  /** Another way there that can be walked now, when `entrancePath` can't. */
+  openPath: string[];
   terms: RequirementTerm[];
   /** No rule found for this location - usually means logic isn't loaded. */
   unknown: boolean;
@@ -513,6 +521,13 @@ function renderRequirement(
   if (needsParentheses) tokens.push({ text: ")", kind: "punctuation" });
 }
 
+/** The area whose list is open, by the name the world has for it. */
+function getOpenListArea(): string {
+  const list = ui.locationDropList;
+  if (!list) return "";
+  return list.targetKind === "sector" ? getSectorAreaName(list.areaName) : list.areaName;
+}
+
 /**
  * The doors walked through to reach a location, one per step.
  *
@@ -525,26 +540,26 @@ function renderRequirement(
  * older walk-backwards search stays as the fallback for what it has always
  * covered: a dungeon recorded through the dungeon list, or a vanilla route.
  */
-function getEntrancePathSteps(location: string): string[] {
-  // A route from the area whose list is open is preferred, except in a vanilla
-  // list: that isn't where you'd go for these, so the shortest is.
-  const steps = getLocationEntrancePath(location, settings.vanillaLocationLists ? "" : (ui.locationDropList?.areaName ?? ""));
-  if (steps.length) return steps;
+function getLocationRoute(location: string): EntranceRoute {
+  // The route from the area whose list is open, except in a vanilla list: that
+  // isn't where you'd go for these, so the best from anywhere is.
+  const route = getLocationEntrancePath(location, settings.vanillaLocationLists ? "" : getOpenListArea());
+  if (route.steps.length) return route;
   const chain = findEntranceRouteChainTo(getLocationWorldArea(location));
-  if (chain.length) return chain;
+  if (chain.length) return { steps: chain, open: [] };
   const single = getEntrancePath(location);
-  return single ? [single] : [];
+  return { steps: single ? [single] : [], open: [] };
 }
 
 export function getLocationRequirements(location: string): LocationRequirements {
-  const entrancePath = getEntrancePathSteps(location);
+  const { steps: entrancePath, open: openPath } = getLocationRoute(location);
   // Flattened under the logic's own names, which a renamed location does not
   // share - see locationLogicNames.
   const locationKey = normalize(location);
   const requirement = getFlattenedRequirements()[data.sphereWorld?.locationLogicNames?.[locationKey] ?? locationKey];
 
   // No entry at all: the logic isn't loaded, or this location isn't in the seed.
-  if (!requirement) return { entrancePath, terms: [], unknown: true };
+  if (!requirement) return { entrancePath, openPath, terms: [], unknown: true };
 
   // One bullet per argument of a top-level AND, one bullet for anything else -
   // the split tracker_label.cpp makes.
@@ -557,7 +572,7 @@ export function getLocationRequirements(location: string): LocationRequirements 
     })
     .filter((term) => term.tokens.length);
 
-  return { entrancePath, terms, unknown: false };
+  return { entrancePath, openPath, terms, unknown: false };
 }
 
 /**
@@ -570,10 +585,15 @@ export function getEntranceRequirements(entranceName: string): LocationRequireme
   // The parent side is where the door stands, so the journey is the one that
   // reaches that area.
   const parent = entranceName.split(" -> ")[0] ?? "";
-  const ported = getEntranceSourcePath(entranceName, ui.locationDropList?.areaName ?? "");
-  const entrancePath = ported.length ? ported : findEntranceRouteChainTo(parent);
+  const area = getOpenListArea();
+  // An exits list names the entrance leading to each exit, wherever that is.
+  const route = ui.showExits
+    ? { steps: getEntrancePathFromAnywhere(entranceName, area), open: [] }
+    : getEntranceSourcePath(entranceName, area);
+  const entrancePath = route.steps.length ? route.steps : findEntranceRouteChainTo(parent);
+  const openPath = route.open;
   const requirement = getFlattenedRequirements()[normalize(entranceName)];
-  if (!requirement) return { entrancePath, terms: [], unknown: true };
+  if (!requirement) return { entrancePath, openPath, terms: [], unknown: true };
 
   const parts = requirement.type === "and" ? requirement.args : [requirement];
   const terms = parts
@@ -584,5 +604,5 @@ export function getEntranceRequirements(entranceName: string): LocationRequireme
     })
     .filter((term) => term.tokens.length);
 
-  return { entrancePath, terms, unknown: false };
+  return { entrancePath, openPath, terms, unknown: false };
 }

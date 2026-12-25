@@ -148,6 +148,7 @@ const {
   clearEntrancePathCache,
   findEntrancePaths,
   getBossBehindSector,
+  getEntrancePathFromAnywhere,
   getEntranceSourcePath,
   getLocationEntrancePath,
   getRequiredBossDoors,
@@ -314,9 +315,9 @@ describe("getLocationEntrancePath", () => {
   it("shows two checks in one dungeon their own best door", () => {
     setupEarthTemple();
     // Fully walkable from the fairy fountain side; only partly from Windfall.
-    expect(getLocationEntrancePath("Earth Temple - Boss Door Chest")).toEqual([FAIRY_DOOR]);
+    expect(getLocationEntrancePath("Earth Temple - Boss Door Chest").steps).toEqual([FAIRY_DOOR]);
     // Unreachable from the fairy side at all, so Windfall is the only answer.
-    expect(getLocationEntrancePath("Earth Temple - Second Chest")).toEqual([WINDFALL_DOOR]);
+    expect(getLocationEntrancePath("Earth Temple - Second Chest").steps).toEqual([WINDFALL_DOOR]);
   });
 
   it("prefers the door you came in by when reading that entrance list", () => {
@@ -330,27 +331,87 @@ describe("getLocationEntrancePath", () => {
       area("ET First Room", { dungeon: "Earth Temple", locations: ["Earth Temple - First Chest"] })
     ]);
     // Both routes are one fully logical door, so the open list breaks the tie.
-    expect(getLocationEntrancePath("Earth Temple - First Chest", "Outset Island")).toEqual([
-      "Outset Island -> Outset Link's House"
+    expect(getLocationEntrancePath("Earth Temple - First Chest", "Outset Island")).toEqual({
+      steps: ["Outset Island -> Outset Link's House"],
+      open: []
+    });
+    expect(getLocationEntrancePath("Earth Temple - First Chest", "Windfall Island")).toEqual({
+      steps: [WINDFALL_DOOR],
+      open: []
+    });
+  });
+
+  it("shows each list its own route, with the open one while that is blocked", () => {
+    setupEarthTemple();
+    // From Windfall the locked door is still in the way.
+    expect(getLocationEntrancePath("Earth Temple - Boss Door Chest", "Windfall Island")).toEqual({
+      steps: [WINDFALL_DOOR],
+      open: [FAIRY_DOOR]
+    });
+    expect(getLocationEntrancePath("Earth Temple - Boss Door Chest", "Western Fairy Island")).toEqual({
+      steps: [FAIRY_DOOR],
+      open: []
+    });
+  });
+
+  it("shows a list its own route even when it takes more doors", () => {
+    const FIRST = "Outset Island -> Outset Link's House";
+    const SECOND = "Horseshoe Cave -> Horseshoe Island Past Tentacles";
+    connections = { [WINDFALL_DOOR]: "ET First Room", [FIRST]: "Horseshoe Cave", [SECOND]: "ET First Room" };
+    setWorld([
+      area("Windfall Island", { island: "Windfall Island", exits: ["Windfall Jail"] }),
+      area("Outset Island", { island: "Outset Island", exits: ["Outset Link's House"] }),
+      area("Horseshoe Cave", { exits: ["Horseshoe Island Past Tentacles"] }),
+      area("ET First Room", { dungeon: "Earth Temple", locations: ["Earth Temple - First Chest"] })
     ]);
-    expect(getLocationEntrancePath("Earth Temple - First Chest", "Windfall Island")).toEqual([WINDFALL_DOOR]);
+    const chest = "Earth Temple - First Chest";
+    expect(getLocationEntrancePath(chest, "Outset Island")).toEqual({ steps: [FIRST, SECOND], open: [] });
+    // Nothing leads there from here, or no one list is open: the best one.
+    expect(getLocationEntrancePath(chest, "Earth Temple").steps).toEqual([WINDFALL_DOOR]);
+    expect(getLocationEntrancePath(chest).steps).toEqual([WINDFALL_DOOR]);
+  });
+
+  it("offers no other route when none of them can be walked", () => {
+    setupEarthTemple();
+    locked = new Set(["ET First Room -> ET Mid Room", "ET Boss Door Room -> ET Mid Room"]);
+    setWorld([
+      ...Object.values(areas).filter((entry) => entry.name !== "ET Mid Room"),
+      area("ET Mid Room", { dungeon: "Earth Temple", locations: ["Earth Temple - Mid Chest"] })
+    ]);
+    expect(getLocationEntrancePath("Earth Temple - Mid Chest", "Windfall Island")).toEqual({
+      steps: [WINDFALL_DOOR],
+      open: []
+    });
   });
 
   it("says nothing for a location no shuffled door leads to", () => {
     setupEarthTemple();
-    expect(getLocationEntrancePath("Windfall Island - Maggie Delivery Reward")).toEqual([]);
+    expect(getLocationEntrancePath("Windfall Island - Maggie Delivery Reward")).toEqual({ steps: [], open: [] });
   });
 });
 
 describe("getEntranceSourcePath", () => {
   it("describes the way to the area the door stands in", () => {
     setupEarthTemple();
-    expect(getEntranceSourcePath("ET Boss Door Room -> ET Mid Room")).toEqual([FAIRY_DOOR]);
+    expect(getEntranceSourcePath("ET Boss Door Room -> ET Mid Room").steps).toEqual([FAIRY_DOOR]);
+  });
+
+  it("goes by the list the door is read in, as a location does", () => {
+    setupEarthTemple();
+    expect(getEntranceSourcePath("ET Boss Door Room -> ET Mid Room", "Windfall Island")).toEqual({
+      steps: [WINDFALL_DOOR],
+      open: [FAIRY_DOOR]
+    });
+  });
+
+  it("stays the best route for a door that isn't in the list being read", () => {
+    setupEarthTemple();
+    expect(getEntrancePathFromAnywhere("ET Boss Door Room -> ET Mid Room", "Windfall Island")).toEqual([FAIRY_DOOR]);
   });
 
   it("is empty for a door you are already standing at", () => {
     setupEarthTemple();
-    expect(getEntranceSourcePath(WINDFALL_DOOR)).toEqual([]);
+    expect(getEntranceSourcePath(WINDFALL_DOOR, "Windfall Island")).toEqual({ steps: [], open: [] });
   });
 });
 
