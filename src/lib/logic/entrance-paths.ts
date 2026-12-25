@@ -13,9 +13,11 @@
 // dungeon can name different doors: the shorter route to one of them passes
 // through a leg you cannot presently take.
 //
-// One departure from upstream: a check listed under several islands shows each
+// Two departures from upstream. A check listed under several islands shows each
 // list its own route, since the best one can start across the sea from the
-// island you are reading about - see routeFor.
+// island you are reading about - see routeFor. And a route through Hyrule
+// starts with the way into Hyrule, which nobody can sail to - see
+// findWayIntoHyrule.
 import { WWRSphereEngine } from "$lib/logic";
 import type { SphereWorld } from "$lib/logic";
 import { BOSS_LOCATIONS, DUNGEON_REQUIRED_BOSSES, REQUIRED_BOSS_OPTION_KEYS } from "$lib/gameData";
@@ -103,6 +105,8 @@ interface WalkStep {
   targetKey: string;
   /** Whether the door itself can be opened with what is held. */
   open: boolean;
+  /** Whether it comes out in Hyrule, where no walk from an island carries on. */
+  intoHyrule: boolean;
 }
 
 interface WalkContext {
@@ -140,7 +144,8 @@ function buildWalkContext(): WalkContext {
           shuffled: isShuffled,
           target: blocked ? undefined : target,
           targetKey: blocked ? "" : normalize(target!.name),
-          open: traversable.has(edgeKey)
+          open: traversable.has(edgeKey),
+          intoHyrule: target?.hintRegion === "Hyrule"
         };
       })
     );
@@ -268,6 +273,56 @@ function pathRegions(context: WalkContext): string[] {
   return [...regions];
 }
 
+/**
+ * The best way into Hyrule: an entrance found to come out there, or the Tower
+ * of the Gods with every shard. That last one isn't shuffled but is named all
+ * the same, or a route would begin in a place it never says how to get to.
+ *
+ * Walks from Hyrule itself are left out: they are what this goes in front of.
+ */
+function findWayIntoHyrule(context: WalkContext, byRegion: Map<string, Map<string, EntrancePath>>): EntrancePath {
+  let best = EMPTY_PATH;
+  const consider = (areaKey: string, path: EntrancePath) =>
+    (context.steps.get(areaKey) ?? []).forEach((step) => {
+      if (!step.intoHyrule) return;
+      const shut = !step.shuffled && !step.open;
+      const way: EntrancePath = {
+        list: [...path.list, step.edge],
+        logicality:
+          path.logicality === Logicality.Full
+            ? shut ? Logicality.Partial : Logicality.Full
+            : Logicality.None,
+        startRegion: path.list.length ? path.startRegion : regionOf(context.areas[areaKey])
+      };
+      if (isBetterThan(way, best)) best = way;
+    });
+
+  // Any island can be sailed to, whether or not it has a shuffled entrance.
+  Object.values(context.areas)
+    .filter(isIslandArea)
+    .forEach((island) => consider(normalize(island.name), { ...EMPTY_PATH, logicality: Logicality.Full }));
+  byRegion.forEach((paths, region) => {
+    if (region !== "Hyrule") paths.forEach((path, areaKey) => consider(areaKey, path));
+  });
+  return best;
+}
+
+/** Routes from a place, with the way to that place put in front of each. */
+function startFrom(way: EntrancePath, paths: Map<string, EntrancePath>): Map<string, EntrancePath> {
+  return new Map(
+    [...paths].map(([areaKey, path]) => {
+      // As in the walk itself: a door past a doubtful stretch can't be relied on.
+      const logicality =
+        way.logicality === Logicality.Full
+          ? path.logicality
+          : path.list.length
+            ? Logicality.None
+            : way.logicality;
+      return [areaKey, { list: [...way.list, ...path.list], logicality, startRegion: way.startRegion }];
+    })
+  );
+}
+
 interface PathCache {
   world: unknown;
   gear: unknown;
@@ -318,6 +373,8 @@ function pathCache(): PathCache {
   pathRegions(context).forEach((region) =>
     byRegion.set(region, findEntrancePaths(areaForRegion(region), context))
   );
+  const pastHyrule = byRegion.get("Hyrule");
+  if (pastHyrule) byRegion.set("Hyrule", startFrom(findWayIntoHyrule(context, byRegion), pastHyrule));
 
   // One pass over the world instead of a scan per location asked about.
   const areasByLocation = new Map<string, string[]>();

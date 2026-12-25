@@ -36,6 +36,16 @@
   const flipY = $derived(typeof window !== "undefined" && y + 260 * scale > window.innerHeight);
 </script>
 
+<!-- Numbered once there are several, since each is taken after the one before
+     it; bullets would read as a choice between them. -->
+{#snippet pathSteps(steps: string[])}
+  <svelte:element this={steps.length > 1 ? "ol" : "ul"} class="requirement-list">
+    {#each steps as step, index (index)}
+      <li class="requirement-term have">{step}</li>
+    {/each}
+  </svelte:element>
+{/snippet}
+
 <div
   class="requirement-tooltip"
   class:flip-x={flipX}
@@ -45,22 +55,14 @@
 >
   {#if requirements.entrancePath.length}
     <div class="requirement-section-title">Entrance Path:</div>
-    <ul class="requirement-list">
-      {#each requirements.entrancePath as step (step)}
-        <li class="requirement-term have">{step}</li>
-      {/each}
-    </ul>
+    {@render pathSteps(requirements.entrancePath)}
   {/if}
 
   <!-- The path above is this list's own, so say when it can't be used yet and
        the location is only within reach from somewhere else. -->
   {#if requirements.openPath.length}
     <div class="requirement-section-title">Blocked for now. Open path:</div>
-    <ul class="requirement-list">
-      {#each requirements.openPath as step (step)}
-        <li class="requirement-term have">{step}</li>
-      {/each}
-    </ul>
+    {@render pathSteps(requirements.openPath)}
   {/if}
 
   {#if requirements.unknown}

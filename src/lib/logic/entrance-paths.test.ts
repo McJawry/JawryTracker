@@ -390,6 +390,66 @@ describe("getLocationEntrancePath", () => {
   });
 });
 
+/** Hyrule isn't somewhere you can sail to, so a route through it says how to get in. */
+describe("routes through Hyrule", () => {
+  const CAVE = "Dragon Roost Island -> Dragon Roost Island Cave";
+  const CHAMBER = "Hyrule Castle Interior -> Hyrule Castle Sword Chamber";
+  const SHARDS = "Tower of the Gods Sector -> Hyrule Castle Front";
+  const HOUSE = "Windfall Island -> Windfall House of Wealth Lower";
+  const SCHOOL = "Windfall School of Joy -> Windfall Island";
+  const CHEST = "Bomb Island - Cave Chest";
+
+  function setupHyrule(recorded: Record<string, string>, { shards = false } = {}) {
+    connections = { [CHAMBER]: "Bomb Island Cave", ...recorded };
+    locked = new Set(shards ? [] : [SHARDS]);
+    setWorld([
+      area("Tower of the Gods Sector", { island: "Tower of the Gods Sector", exits: ["Hyrule Castle Front"] }),
+      area("Hyrule Castle Front", { hintRegion: "Hyrule", exits: ["Tower of the Gods Sector", "Hyrule Castle Interior"] }),
+      area("Hyrule Castle Interior", { hintRegion: "Hyrule", exits: ["Hyrule Castle Sword Chamber", "Hyrule Castle Front"] }),
+      area("Dragon Roost Island", { island: "Dragon Roost Island", exits: ["Dragon Roost Island Cave"] }),
+      area("Windfall Island", { island: "Windfall Island", exits: ["Windfall House of Wealth Lower"] }),
+      area("Windfall School of Joy", { exits: ["Windfall Island"] }),
+      area("Bomb Island Cave", { locations: [CHEST] })
+    ]);
+  }
+
+  it("start with the entrance that leads into Hyrule", () => {
+    setupHyrule({ [CAVE]: "Hyrule Castle Interior" });
+    expect(getLocationEntrancePath(CHEST).steps).toEqual([CAVE, CHAMBER]);
+    // The same in Hyrule's own list, for a door standing there as well.
+    expect(getLocationEntrancePath(CHEST, "Hyrule")).toEqual({ steps: [CAVE, CHAMBER], open: [] });
+    expect(getEntranceSourcePath(CHAMBER, "Hyrule").steps).toEqual([CAVE]);
+  });
+
+  it("count that entrance when compared with another route", () => {
+    setupHyrule({
+      [CAVE]: "Windfall School of Joy",
+      [SCHOOL]: "Hyrule Castle Interior",
+      [HOUSE]: "Windfall School of Joy",
+      "Windfall School of Joy -> Windfall Jail": "Bomb Island Cave"
+    });
+    setWorld([
+      ...Object.values(areas).filter((entry) => entry.name !== "Windfall School of Joy"),
+      area("Windfall School of Joy", { exits: ["Windfall Island", "Windfall Jail"] })
+    ]);
+    // Two doors from an island, against three with the way into Hyrule.
+    expect(getLocationEntrancePath(CHEST).steps).toHaveLength(2);
+    expect(getLocationEntrancePath(CHEST).steps).not.toContain(CHAMBER);
+    expect(getLocationEntrancePath(CHEST, "Hyrule").steps.slice(1)).toEqual([SCHOOL, CHAMBER]);
+  });
+
+  it("start at the Tower of the Gods with every shard", () => {
+    setupHyrule({}, { shards: true });
+    expect(getLocationEntrancePath(CHEST).steps).toEqual([SHARDS, CHAMBER]);
+  });
+
+  it("lose to any route that can be walked while Hyrule is closed", () => {
+    setupHyrule({ [HOUSE]: "Windfall School of Joy", [SCHOOL]: "Bomb Island Cave" });
+    expect(getLocationEntrancePath(CHEST).steps).toEqual([HOUSE, SCHOOL]);
+    expect(getLocationEntrancePath(CHEST, "Hyrule")).toEqual({ steps: [SHARDS, CHAMBER], open: [HOUSE, SCHOOL] });
+  });
+});
+
 describe("getEntranceSourcePath", () => {
   it("describes the way to the area the door stands in", () => {
     setupEarthTemple();

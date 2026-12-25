@@ -3664,6 +3664,12 @@ body.stream-mode .empty-state {
   list-style: disc;
 }
 
+/* The steps of a path, with room for the number. */
+ol.requirement-list {
+  padding-left: 1.67em;
+  list-style: decimal;
+}
+
 .requirement-term {
   margin: 0.08em 0;
 }
