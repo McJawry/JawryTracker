@@ -271,6 +271,11 @@ toggles it, and right-clicking it starts recording an item.
     too, with the ones in the rooms behind it, and so is any path you've recorded that only leads
     there. They come back if you take the hint away, or if the area stops being crossed out.
     Right-clicking one only takes off a mark of your own.
+  - **Duplicate exit?** is for when you come out of an exit you've already recorded. It swaps the
+    list for the exits you've used, each with the entrance that leads there. With caves shuffled
+    and entrances decoupled, one exit has two entrances leading to it, because Ice Ring Isle's two
+    ways out share a spot. The button is there on every entrance until you've recorded those two,
+    and then the Ice Ring Isle exit that's left over goes from the lists.
   - After you choose where an entrance led, **Go to exit area →** opens the entrance list of the
     island or dungeon you came out in. It isn't shown when the exit's own entrances are already in
     the list you have open, as they are for a house, cave or boss arena.
@@ -284,6 +289,8 @@ toggles it, and right-clicking it starts recording an item.
   - Click an exit to set which entrance leads there, or to change it. Entrances you can reach come
     first, and ones you've already recorded as leading somewhere else aren't offered. Right-click
     an entrance there to pick it and mark it useless. The **x** next to an exit forgets the path.
+  - **Duplicate exit?** adds a second entrance to an exit instead of changing the one it has. The
+    exit is then listed twice, once for each.
   - Hover an exit for the way to the entrance that leads there. Right-click it to mark that
     entrance useless, along with the ones that led to it.
 - **Chart: ?** sets which chart leads to the island, when [charts are randomized](#charts).

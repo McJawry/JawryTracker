@@ -1014,6 +1014,13 @@ body.never-hide-stream-backdrop .stream-backdrop-setting {
   text-decoration: underline;
 }
 
+/* One that stays on (Duplicate exit?), filled in as the toolbar's toggles are. */
+.location-drop-action.active {
+  border-radius: 3px;
+  background: var(--accent);
+  color: #fff;
+}
+
 .location-drop-empty {
   position: relative;
   z-index: 1;

@@ -22,6 +22,8 @@
   } from "$lib/logic/locations";
   import {
     getDoorSideLabel,
+    getDuplicateSources,
+    getDuplicateTargets,
     getEntranceDescription,
     getEntranceListLabel,
     getEntranceSourceLabel,
@@ -110,7 +112,9 @@
   let view = $state<DropListView>("locations");
   let filter = $state("");
   let selectedEntrance = $state<TrackerEntrance | null>(null);
-  let selectedExit = $state<TrackerEntrance | null>(null);
+  let selectedExit = $state<TrackerExit | null>(null);
+  /** Choosing for the seed's one duplicate: from the exits already used, or a second entrance for one of them. */
+  let pickingDuplicate = $state(false);
   /** Choosing the other end of a path, from either side of it. */
   const pickingEnd = $derived(view === "targets" || view === "sources");
   /** The entrance whose exit was just chosen, until the list moves on. */
@@ -268,17 +272,32 @@
       : rows;
     return [...matching.filter((row) => !row.useless), ...matching.filter((row) => row.useless)];
   });
+  // An exit already used says what leads there, as that's what tells you it's
+  // the one you've come out at again.
   const targets = $derived.by(() => {
     if (!selectedEntrance) return [];
-    const pool = getTargetEntrances(selectedEntrance);
-    return filter ? pool.filter((target) => matches(target.name) || matches(target.connected)) : pool;
+    const pool = pickingDuplicate
+      ? getDuplicateTargets(selectedEntrance).map(({ exit, source }) => ({
+          target: exit,
+          label: `${exit.connected} <- ${source ? getDoorSideLabel(source) : "?"}`
+        }))
+      : getTargetEntrances(selectedEntrance).map((target) => ({ target, label: target.connected }));
+    return filter ? pool.filter(({ target, label }) => matches(target.name) || matches(label)) : pool;
+  });
+  // Two entrances come out at one exit in a decoupled seed, and only two, so
+  // this is offered until they're recorded.
+  const canPickDuplicate = $derived.by(() => {
+    if (view === "targets" && selectedEntrance) return getDuplicateTargets(selectedEntrance).length > 0;
+    if (view === "sources" && selectedExit) return getDuplicateSources(selectedExit.exit).length > 0;
+    return false;
   });
   // The one recorded, then the ones you could have walked through: with every
   // pool mixed they are a few among a hundred and more. Crossed-out ones last,
   // as in the entrance list.
   const sources = $derived.by(() => {
     if (!selectedExit) return [];
-    const rows = getSourceEntrances(selectedExit)
+    const { exit, source: recorded } = selectedExit;
+    const rows = (pickingDuplicate ? getDuplicateSources(exit) : getSourceEntrances(exit, recorded))
       .map((source) => {
         const current = isEntranceConnected(source);
         const reachable = isSphereExitTraversable(source.parent, source.connected);
@@ -305,6 +324,7 @@
     filter = "";
     justRecorded = null;
     shownDoor = "";
+    pickingDuplicate = false;
     if (next !== "targets") selectedEntrance = null;
     if (next !== "sources") selectedExit = null;
   }
@@ -372,15 +392,25 @@
     justRecorded = entrance;
   }
 
-  function openSources(exit: TrackerEntrance) {
+  function openSources(row: TrackerExit) {
     setView("sources");
-    selectedExit = exit;
+    selectedExit = row;
+  }
+
+  function togglePickingDuplicate() {
+    pickingDuplicate = !pickingDuplicate;
+    filter = "";
+    clearHoveredRowName();
+    entranceColumn?.scrollTo(0, 0);
   }
 
   /** The entrance that leads to the exit - and, right-clicked, is useless. */
   function chooseSource(source: TrackerEntrance, useless = false) {
     if (!selectedExit || (useless && ui.itemDrag)) return;
-    recordPathToExit(selectedExit, source);
+    // The duplicate is one more way there. Anything else takes the place of
+    // the entrance recorded.
+    if (pickingDuplicate) recordPath(source, selectedExit.exit);
+    else recordPathToExit(selectedExit.exit, source, selectedExit.source);
     if (useless) setPathUseless(source, true);
     setView("entrances");
   }
@@ -489,6 +519,20 @@
       <button type="button" class="location-drop-action" onclick={onClose}>&times; Close</button>
       {#if pickingEnd}
         <button type="button" class="location-drop-action" onclick={() => setView("entrances")}>&larr; Back</button>
+        {#if canPickDuplicate}
+          <button
+            type="button"
+            class="location-drop-action"
+            class:active={pickingDuplicate}
+            aria-pressed={pickingDuplicate}
+            title={view === "targets"
+              ? "Came out of an exit you've already recorded? Choose from those. One exit in the seed has two entrances leading to it."
+              : "Add a second entrance that leads here. One exit in the seed has two."}
+            onclick={togglePickingDuplicate}
+          >
+            Duplicate exit?
+          </button>
+        {/if}
       {:else if (hasEntranceList || view === "entrances") && !showingAllEntrances && view !== "charts"}
         <button type="button" class="location-drop-action" onclick={() => setView(view === "locations" ? "entrances" : "locations")}>
           {view !== "locations" ? "Locations" : ui.showExits ? "Exits" : "Entrances"}
@@ -603,7 +647,7 @@
         <p class="location-drop-empty">No exits here.</p>
       {/if}
       <div class="location-drop-column entrance-drop-column" bind:this={entranceColumn}>
-        {#each exitList as { exit, source, label, useless } (exit.name)}
+        {#each exitList as { exit, source, label, useless } (`${exit.name} <- ${source?.name ?? ""}`)}
           <div class="entrance-drop-row" class:door-shown={exit.name === shownDoor} data-door={exit.name}>
             <!-- Right-clicking is for the entrance that leads here, so it does
                  nothing until there is one. -->
@@ -615,7 +659,7 @@
               title={!source
                 ? `${exit.name} - click to set which entrance leads here`
                 : `${exit.name}, reached from ${source.name} - ${describeUseless(source, "that entrance")}`}
-              onclick={() => openSources(exit)}
+              onclick={() => openSources({ exit, source })}
               oncontextmenu={() => source && toggleUseless(source)}
               onmouseenter={(event) => {
                 showHoveredRowName(getEntranceDescription(exit));
@@ -634,7 +678,7 @@
                 type="button"
                 class="location-drop-action entrance-drop-clear"
                 title="Forget which entrance leads here"
-                onclick={() => forgetPathToExit(exit)}>&times;</button
+                onclick={() => forgetPathToExit(exit, source)}>&times;</button
               >
             {/if}
           </div>
@@ -706,9 +750,11 @@
         {/each}
       </div>
     {:else if selectedEntrance}
-      <p class="entrance-drop-prompt">Where did {getEntranceSourceLabel(selectedEntrance)} lead to?</p>
-      <div class="location-drop-column entrance-drop-column">
-        {#each targets as target (target.name)}
+      <p class="entrance-drop-prompt">
+        {pickingDuplicate ? "Which used exit" : "Where"} did {getEntranceSourceLabel(selectedEntrance)} lead to?
+      </p>
+      <div class="location-drop-column entrance-drop-column" bind:this={entranceColumn}>
+        {#each targets as { target, label } (target.name)}
           <button
             type="button"
             class="location-drop-option entrance-drop-option"
@@ -718,13 +764,15 @@
             onmouseenter={() => showHoveredRowName(getEntranceDescription(target))}
             onmouseleave={clearHoveredRowName}
           >
-            <span class="location-drop-name">{target.connected}</span>
+            <span class="location-drop-name">{label}</span>
           </button>
         {/each}
       </div>
     {:else if selectedExit}
-      <p class="entrance-drop-prompt">Which entrance leads to {getDoorSideLabel(selectedExit)}?</p>
-      <div class="location-drop-column entrance-drop-column">
+      <p class="entrance-drop-prompt">
+        Which {pickingDuplicate ? "other entrance" : "entrance"} leads to {getDoorSideLabel(selectedExit.exit)}?
+      </p>
+      <div class="location-drop-column entrance-drop-column" bind:this={entranceColumn}>
         {#each sources as { source, label, current, reachable, useless } (source.name)}
           <button
             type="button"

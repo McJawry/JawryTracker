@@ -42,11 +42,14 @@ export function recordPath(source: TrackerEntrance, exit: TrackerEntrance): void
   if (leadsIntoUselessChain(source)) setPathUseless(source, true);
 }
 
-/** The same from the exit's side, in place of whatever was recorded as leading there. */
-export function recordPathToExit(exit: TrackerEntrance, source: TrackerEntrance): void {
-  const before = getSource(exit);
+/**
+ * The same from the exit's side, in place of whatever was recorded as leading
+ * there - of `replaced`, where two entrances do.
+ */
+export function recordPathToExit(exit: TrackerEntrance, source: TrackerEntrance, replaced: TrackerEntrance | null = null): void {
+  const before = replaced ?? getSource(exit);
   if (before) bringBackBeforeChange(before);
-  connectExit(exit, source);
+  connectExit(exit, source, replaced);
   if (leadsIntoUselessChain(source)) setPathUseless(source, true);
 }
 
@@ -55,10 +58,11 @@ export function forgetPath(source: TrackerEntrance): void {
   disconnectEntrance(source);
 }
 
-export function forgetPathToExit(exit: TrackerEntrance): void {
-  const before = getSource(exit);
+/** Forgets what leads to an exit, or only `source`, where two entrances do. */
+export function forgetPathToExit(exit: TrackerEntrance, source: TrackerEntrance | null = null): void {
+  const before = source ?? getSource(exit);
   if (before) bringBackBeforeChange(before);
-  disconnectExit(exit);
+  disconnectExit(exit, source);
 }
 
 function getSource(exit: TrackerEntrance): TrackerEntrance | null {
