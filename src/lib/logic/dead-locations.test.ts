@@ -15,7 +15,7 @@ vi.mock("$lib/state/data.svelte", () => ({ data: {} }));
 vi.mock("$lib/state/hints.svelte", () => ({ hints: [] }));
 vi.mock("$lib/state/sphere.svelte", () => ({ sphere: {} }));
 
-const { decideUnrequiredDungeons } = await import("./dead-locations");
+const { decideMixedDungeons, decideUnrequiredDungeons } = await import("./dead-locations");
 
 /** Every dungeon where it shipped, each with its own boss - nothing shuffled. */
 const VANILLA = [
@@ -108,5 +108,30 @@ describe("decideUnrequiredDungeons", () => {
 
   it("writes nothing off when every dungeon is required", () => {
     expect(decide({ needed: 6, requiredBosses: ["Gohma"] }).unrequired).toEqual([]);
+  });
+});
+
+describe("decideMixedDungeons", () => {
+  const NAMES = VANILLA.map(({ name }) => name);
+  const mixed = (behind: Record<string, string[]>, given: { requiredBosses?: string[]; found?: boolean; hintedDungeons?: string[] }) =>
+    decideMixedDungeons({
+      dungeons: NAMES.map((name) => ({ name, bosses: behind[name] ?? [] })),
+      requiredBosses: given.requiredBosses ?? [],
+      requiredBossesFound: given.found ?? false,
+      hintedDungeons: given.hintedDungeons ?? [],
+      needed: 3
+    }).unrequired;
+  const requiredBosses = ["Gohdan", "Kalle Demos", "Molgera"];
+
+  it("writes off a dungeon for its boss only once no required one can be there too", () => {
+    const behind = { "Dragon Roost Cavern": ["Jalhalla"], "Wind Temple": ["Molgera", "Gohma"] };
+    expect(mixed(behind, { requiredBosses })).toEqual([]);
+    expect(mixed(behind, { requiredBosses, found: true })).toEqual(["Dragon Roost Cavern"]);
+    expect(mixed(behind, { requiredBosses: ["Gohdan"], found: true })).toEqual([]);
+  });
+
+  it("writes off the rest once path hints point into every required dungeon", () => {
+    expect(mixed({}, { hintedDungeons: NAMES.slice(0, 2) })).toEqual([]);
+    expect(mixed({}, { hintedDungeons: NAMES.slice(0, 3) })).toEqual(NAMES.slice(3));
   });
 });

@@ -23,6 +23,13 @@ export interface SphereState {
    * type, not just dungeons.
    */
   entranceConnections: Record<string, string>;
+  /**
+   * Which island each chart turned out to lead to, in a seed that shuffles
+   * them: "Treasure Chart 7" -> "Pawprint Isle". Only written through
+   * chart-tracking.ts, which keeps it to one chart per island and to charts
+   * that are held. Empty in any other seed, where the islands are fixed.
+   */
+  chartMappings: Record<string, string>;
   randomStartingItems: string[];
   requiredBossOverrides: Record<string, boolean>;
   /**
@@ -36,10 +43,18 @@ export interface SphereState {
   highlightedSectors: string[];
   /** Sectors whose marker came from the hints and was taken off by hand. */
   unmarkedSectors: string[];
+  /**
+   * Entrances crossed out as not worth going through, by the "Parent ->
+   * Connected" name entranceConnections uses. Only the one that was clicked:
+   * what it crosses out along with it when entrances are coupled is worked out
+   * (isEntranceUseless in entrances.ts). A reminder in the entrance lists and
+   * nothing more - the logic never reads it.
+   */
+  uselessEntrances: string[];
 }
 
 function defaultSphereState(): SphereState {
-  return { placements: [], entranceMappings: {}, entranceConnections: {}, randomStartingItems: [], requiredBossOverrides: {}, highlightedSectors: [], unmarkedSectors: [] };
+  return { placements: [], entranceMappings: {}, entranceConnections: {}, chartMappings: {}, randomStartingItems: [], requiredBossOverrides: {}, highlightedSectors: [], unmarkedSectors: [], uselessEntrances: [] };
 }
 
 export function loadSphereState(): SphereState {
@@ -49,10 +64,12 @@ export function loadSphereState(): SphereState {
       placements: Array.isArray(stored.placements) ? stored.placements : [],
       entranceMappings: stored.entranceMappings || {},
       entranceConnections: stored.entranceConnections || {},
+      chartMappings: stored.chartMappings || {},
       randomStartingItems: Array.isArray(stored.randomStartingItems) ? stored.randomStartingItems : [],
       requiredBossOverrides: stored.requiredBossOverrides || {},
       highlightedSectors: Array.isArray(stored.highlightedSectors) ? stored.highlightedSectors : [],
-      unmarkedSectors: Array.isArray(stored.unmarkedSectors) ? stored.unmarkedSectors : []
+      unmarkedSectors: Array.isArray(stored.unmarkedSectors) ? stored.unmarkedSectors : [],
+      uselessEntrances: Array.isArray(stored.uselessEntrances) ? stored.uselessEntrances : []
     };
   } catch {
     return defaultSphereState();

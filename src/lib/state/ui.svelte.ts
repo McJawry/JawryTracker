@@ -14,6 +14,14 @@ export interface LocationDropListState {
   targetKind: "sector" | "area" | "all" | "all-entrances";
   x: number;
   y: number;
+  /** An entrance or exit to open the list at, by its edge name. */
+  door?: string;
+}
+
+/** An entrance or exit, by its edge name: every edge is both, the way through it and where it comes out. */
+export interface PathDoor {
+  side: "entrance" | "exit";
+  name: string;
 }
 
 export interface DungeonDragState {
@@ -66,6 +74,17 @@ export const ui: {
   locationDropList: LocationDropListState | null;
   pendingLocationForItemAssignment: string | null;
   pendingEntranceAssignment: string | null;
+  /** The chart menu, laid over the Item Tracker. */
+  chartMenuOpen: boolean;
+  /** Show path, over the map as the location lists are - one or the other. */
+  pathMenuOpen: boolean;
+  /** What its path was looked up by, kept while it's closed; null while searching. */
+  pathMenuDoor: PathDoor | null;
+  /**
+   * In a seed that shuffles the charts: the chart whose island the map is
+   * asking for. The next sector clicked is the answer.
+   */
+  pendingChartAssignment: string | null;
   /**
    * An item picked up from the Item Tracker and being dragged onto the map.
    * Pointer-driven rather than HTML5 drag-and-drop: a native drag swallows
@@ -96,6 +115,12 @@ export const ui: {
    */
   highlightSectorMode: boolean;
   /**
+   * The entrance lists read the other way round: the exits, each with the
+   * entrance that leads to it. Starts off every time - it is for looking
+   * something up, not a way of tracking.
+   */
+  showExits: boolean;
+  /**
    * The entrance the pointer is over, shown as its vanilla wiring - what that
    * door would have been without entrance randomizer. Mirrors upstream's
    * tracker_display_current_entrance, which writes it beside the map.
@@ -124,11 +149,16 @@ export const ui: {
   locationDropList: null,
   pendingLocationForItemAssignment: readPendingLocation(),
   pendingEntranceAssignment: null,
+  chartMenuOpen: false,
+  pathMenuOpen: false,
+  pathMenuDoor: null,
+  pendingChartAssignment: null,
   itemDrag: null,
   dungeonDrag: null,
   requirementTooltip: null,
   markStartingMode: readMarkStartingMode(),
   highlightSectorMode: false,
+  showExits: false,
   hoveredRowName: "",
   itemCardPicker: null,
   itemCardPickerTarget: null,
@@ -188,6 +218,7 @@ export function endItemDrag(): void {
 }
 
 export function startDungeonDrag(dungeonName: string, label: string, x: number, y: number): void {
+  clearPendingChartAssignment();
   ui.dungeonDrag = { dungeonName, label, x, y };
 }
 
@@ -213,11 +244,35 @@ export function getDungeonBeingPlaced(): string {
 // picking a dungeon "arms" it and the next sector click completes the
 // assignment (see SeaGrid.svelte's handleSectorClick).
 export function armEntranceAssignment(dungeonName: string): void {
+  clearPendingChartAssignment();
   ui.pendingEntranceAssignment = ui.pendingEntranceAssignment === dungeonName ? null : dungeonName;
 }
 
 export function clearPendingEntranceAssignment(): void {
   ui.pendingEntranceAssignment = null;
+}
+
+/**
+ * Asks the map which island a chart leads to. The map can only wait for one
+ * kind of click at a time, and has to be showing to be clicked - so whatever
+ * else it was waiting for is dropped, and a location list over it closes.
+ */
+export function armChartAssignment(chart: string): void {
+  clearPendingEntranceAssignment();
+  ui.highlightSectorMode = false;
+  closeLocationDropList();
+  closePathMenu();
+  ui.pendingChartAssignment = chart;
+}
+
+export function clearPendingChartAssignment(): void {
+  ui.pendingChartAssignment = null;
+}
+
+/** Closing the menu takes back the question it asked. */
+export function toggleChartMenu(): void {
+  ui.chartMenuOpen = !ui.chartMenuOpen;
+  if (!ui.chartMenuOpen) clearPendingChartAssignment();
 }
 
 export function noteDungeonDoorRecorded(): void {
@@ -238,7 +293,33 @@ export function openLocationDropList(areaName: string, targetKind: "sector" | "a
     closeLocationDropList();
     return;
   }
+  clearPendingChartAssignment();
+  closePathMenu();
   ui.locationDropList = { areaName, targetKind, x, y };
+}
+
+export function closePathMenu(): void {
+  ui.pathMenuOpen = false;
+}
+
+/** Closed and opened again, it shows the same path. */
+export function togglePathMenu(): void {
+  const open = !ui.pathMenuOpen;
+  closeLocationDropList();
+  clearPendingChartAssignment();
+  ui.pathMenuOpen = open;
+}
+
+export function showPathOf(door: PathDoor | null): void {
+  ui.pathMenuDoor = door;
+}
+
+/** An entrance or exit in the list it's in, or in the list of them all if no area has it. */
+export function openDoorInList(door: PathDoor, cell: { areaName: string; targetKind: "sector" | "area" } | null): void {
+  clearPendingChartAssignment();
+  closePathMenu();
+  ui.showExits = door.side === "exit";
+  ui.locationDropList = { ...(cell ?? { areaName: "", targetKind: "all-entrances" }), x: 0, y: 0, door: door.name };
 }
 
 /** Every location found so far, in one list. */
@@ -247,6 +328,8 @@ export function openAllLocationsList(): void {
     closeLocationDropList();
     return;
   }
+  clearPendingChartAssignment();
+  closePathMenu();
   ui.locationDropList = { areaName: "", targetKind: "all", x: 0, y: 0 };
 }
 
@@ -256,6 +339,8 @@ export function openAllEntrancesList(): void {
     closeLocationDropList();
     return;
   }
+  clearPendingChartAssignment();
+  closePathMenu();
   ui.locationDropList = { areaName: "", targetKind: "all-entrances", x: 0, y: 0 };
 }
 
@@ -311,6 +396,11 @@ export function setHighlightSectorMode(active: boolean): void {
   ui.highlightSectorMode = active;
 }
 
+export function setShowExits(showExits: boolean): void {
+  ui.showExits = showExits;
+}
+
 export function toggleHighlightSectorMode(): void {
+  clearPendingChartAssignment();
   ui.highlightSectorMode = !ui.highlightSectorMode;
 }

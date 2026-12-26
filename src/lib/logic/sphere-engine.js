@@ -799,12 +799,17 @@
     return Object.keys(single).sort().join("|");
   }
 
-  function getSeedMacros(macros, world, options, chartMappings) {
+  // An island whose chart is not known yet cannot be salvaged by the logic, so
+  // its macro is "Impossible". The requirement tooltip wants to say what is
+  // missing instead: with nameUnknownCharts the macro is left out altogether,
+  // and "Chart_For_Island_12" stays in the requirement as an item of its own.
+  function getSeedMacros(macros, world, options, chartMappings, nameUnknownCharts = false) {
     const seedMacros = { ...(macros || {}) };
     if (!world || !getOptionValue(options || {}, "randomize_charts").value) return seedMacros;
 
     Object.values(world.chartMacroByIsland || {}).forEach((macroName) => {
-      seedMacros[normalize(macroName)] = "Impossible";
+      if (nameUnknownCharts) delete seedMacros[normalize(macroName)];
+      else seedMacros[normalize(macroName)] = "Impossible";
     });
     Object.entries(chartMappings || {}).forEach(([chartName, islandName]) => {
       const macroName = world.chartMacroByIsland?.[normalize(islandName)];
@@ -2074,7 +2079,7 @@
     const context = {
       world,
       rules: input.rules || {},
-      macros: getSeedMacros(input.macros, world, input.options, input.chartMappings),
+      macros: getSeedMacros(input.macros, world, input.options, input.chartMappings, true),
       options: input.options || {},
       entranceMappings: input.entranceMappings || {},
       entranceConnections: input.entranceConnections || {},

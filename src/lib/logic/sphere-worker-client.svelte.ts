@@ -18,7 +18,8 @@
 // can be started.
 import { untrack } from "svelte";
 import { WWRSphereEngine } from "$lib/logic";
-import { getMarkedSectors } from "$lib/logic/boss-markers";
+import { getBossHints, getMarkedSectors } from "$lib/logic/boss-markers";
+import { getChartMappingsKey } from "$lib/logic/chart-tracking";
 import { checked } from "$lib/state/checked.svelte";
 import { data, type ReferenceData } from "$lib/state/data.svelte";
 import { dungeonItemsState } from "$lib/state/dungeon-items.svelte";
@@ -93,6 +94,8 @@ function getSphereAnalysisKey(knowledge: SphereTrackingKnowledge, board: boolean
     entranceConnections: Object.entries(sphere.entranceConnections)
       .map(([source, target]) => [normalize(source), normalize(target)])
       .sort(([first], [second]) => first.localeCompare(second)),
+    // And for a chart's island: recording it opens that sunken treasure.
+    charts: getChartMappingsKey(),
     // Without this the cache never invalidates when an item is acquired on
     // the Item Tracker, so the map's counts would stay frozen.
     unplacedItems: getUnplacedAcquiredItems().map((entry) => entry.item),
@@ -106,7 +109,9 @@ function getSphereAnalysisKey(knowledge: SphereTrackingKnowledge, board: boolean
     // Marking a sector says a required boss is behind a door there, which
     // decides which bosses the run has to beat at all - so it moves the
     // spheres without touching a placement, a check or an entrance.
-    highlightedSectors: getMarkedSectors().map(normalize).sort()
+    highlightedSectors: getMarkedSectors().map(normalize).sort(),
+    // So do the path hints, by naming those bosses.
+    bossHints: getBossHints()
   });
 }
 

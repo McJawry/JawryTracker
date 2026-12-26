@@ -154,7 +154,8 @@ const DUNGEON_ITEMS: StoreFields = {
 
 /**
  * The Sphere Tracker's store: each location's placement, each entrance, each
- * marked sector and hint marker taken off, and the seed's random starting items as one list. A
+ * chart's island, each marked sector and hint marker taken off, each entrance
+ * marked useless, and the seed's random starting items as one list. A
  * placement is its item and location - its id is only a handle.
  */
 const SPHERE: StoreFields = {
@@ -167,8 +168,10 @@ const SPHERE: StoreFields = {
     });
     Object.entries(state.entranceMappings).forEach(([dungeon, sector]) => sector && fields.set(`entrance|${dungeon}`, sector));
     Object.entries(state.entranceConnections).forEach(([entrance, target]) => target && fields.set(`connection|${entrance}`, target));
+    Object.entries(state.chartMappings).forEach(([chart, island]) => island && fields.set(`chart|${chart}`, island));
     state.highlightedSectors.forEach((sector) => fields.set(`sector|${locationKey(sector)}`, sector));
     state.unmarkedSectors.forEach((sector) => fields.set(`unmarked|${locationKey(sector)}`, sector));
+    state.uselessEntrances.forEach((entrance) => fields.set(`useless|${locationKey(entrance)}`, entrance));
     if (state.randomStartingItems.length) fields.set("startingItems", JSON.stringify([...state.randomStartingItems].sort()));
     Object.entries(state.requiredBossOverrides).forEach(([boss, required]) => fields.set(`boss|${boss}`, String(Boolean(required))));
     return fields;
@@ -199,6 +202,13 @@ const SPHERE: StoreFields = {
           if (value === null) delete state.entranceConnections[name];
           else state.entranceConnections[name] = value;
           break;
+        case "chart":
+          // One chart to an island: any other there gives way to this one.
+          Object.entries(state.chartMappings).forEach(([chart, island]) => {
+            if (chart === name || (value !== null && locationKey(island) === locationKey(value))) delete state.chartMappings[chart];
+          });
+          if (value !== null) state.chartMappings[name] = value;
+          break;
         case "sector":
           state.highlightedSectors = state.highlightedSectors.filter((sector) => locationKey(sector) !== name);
           if (value !== null) state.highlightedSectors.push(value);
@@ -206,6 +216,10 @@ const SPHERE: StoreFields = {
         case "unmarked":
           state.unmarkedSectors = state.unmarkedSectors.filter((sector) => locationKey(sector) !== name);
           if (value !== null) state.unmarkedSectors.push(value);
+          break;
+        case "useless":
+          state.uselessEntrances = state.uselessEntrances.filter((entrance) => locationKey(entrance) !== name);
+          if (value !== null) state.uselessEntrances.push(value);
           break;
         case "startingItems":
           state.randomStartingItems = value === null ? [] : (parseJson(value) as string[]);

@@ -191,6 +191,13 @@ export function getPathSphereLabel(progress: PathProgress): string {
  * area", so a dependency from somewhere else is not what it is pointing at.
  * When several qualify, only the latest ones are kept - the earlier links are
  * implied by the chain through them.
+ *
+ * With no chain to trace - nothing reaches the boss yet - or a chain that
+ * never passes through the area, the card's own confirmed candidates are its
+ * sources, every one of them. Several are drawn dashed (sphere-edges.ts): any
+ * of them may be the item. The hint still says one of them is, and a card
+ * with no line to the area at all reads as the area having nothing to do
+ * with the boss.
  */
 export function getPathHintSourceIds(
   hint: Hint,
@@ -199,14 +206,28 @@ export function getPathHintSourceIds(
   calculation: SphereCalculationResult,
   relativeUnknown: RelativeUnknownResult
 ): string[] {
-  // Nothing reaches the boss yet, so there is no chain to trace back from it -
-  // the card's own confirmed candidates are its sources, every one of them.
-  // Several are drawn dashed (sphere-edges.ts): any of them may be the item.
-  if (progress.kind === "unknown") {
-    return getPathHintCandidates(hint, knowledge, calculation, relativeUnknown)
-      .filter((candidate) => candidate.confirmed)
-      .map((candidate) => candidate.id);
-  }
+  const traced = getPathChainSourceIds(hint, progress, knowledge, calculation, relativeUnknown);
+  if (traced.length) return traced;
+  return getPathHintCandidates(hint, knowledge, calculation, relativeUnknown)
+    .filter((candidate) => candidate.confirmed)
+    .map((candidate) => candidate.id);
+}
+
+/**
+ * The hinted area's cards on the chain behind the boss - empty when there is
+ * no chain yet, or it does not pass through the area. A boss opened by items
+ * from elsewhere can still have its path item there: the chain only holds
+ * what is recorded, and the area's item may lead in through a check whose
+ * own item never was, or through an order the recorded items cannot make.
+ */
+export function getPathChainSourceIds(
+  hint: Hint,
+  progress: PathProgress,
+  knowledge: SphereTrackingKnowledge,
+  calculation: SphereCalculationResult,
+  relativeUnknown: RelativeUnknownResult
+): string[] {
+  if (progress.kind === "unknown") return [];
 
   const placementsById = new Map(knowledge.placements.map((placement) => [placement.id, placement]));
   const outOfLogic = getOutOfLogicDependencies(knowledge.placements, calculation);

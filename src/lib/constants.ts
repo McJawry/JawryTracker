@@ -132,6 +132,11 @@ export interface Settings {
    * removes.
    */
   streamBackdrop: string;
+  /**
+   * Location lists, and the counts under the areas, go by where each location
+   * is without entrance randomizer rather than by the area that leads to it.
+   */
+  vanillaLocationLists: boolean;
   showHoHo: boolean;
   showBlueChu: boolean;
   /**
@@ -171,6 +176,8 @@ export interface Settings {
    * can dwarf what it is describing.
    */
   tooltipScale: number;
+  /** How strongly the crosses over sectors on the map are drawn, as a percentage. Saved with the colors. */
+  sectorCrossOpacity: number;
   streamMode: boolean;
   parsedHintsFilters: boolean;
   automaticMode: boolean;
@@ -284,6 +291,7 @@ export const DEFAULT_SETTINGS: Settings = {
   pageBackground: "#f4f1e8",
   panelColor: "#fffdf7",
   streamBackdrop: "#00ff00",
+  vanillaLocationLists: false,
   showHoHo: true,
   showBlueChu: true,
   genericTriforceShards: false,
@@ -293,6 +301,7 @@ export const DEFAULT_SETTINGS: Settings = {
   rightClickClearsDependentLocations: true,
   highlightingLocationClearsIt: false,
   tooltipScale: 100,
+  sectorCrossOpacity: 45,
   streamMode: false,
   parsedHintsFilters: true,
   automaticMode: false,

@@ -90,13 +90,14 @@ async function autosavePath(): Promise<string> {
 /** Nothing tracked at all: no notes, checks, items, placements or entrances. */
 function isEmptyRun(save: Partial<TrackerAutosave> | null): boolean {
   if (!save) return true;
-  const sphere = (save.sphere ?? {}) as { placements?: unknown[]; entranceConnections?: object };
+  const sphere = (save.sphere ?? {}) as { placements?: unknown[]; entranceConnections?: object; uselessEntrances?: unknown[] };
   return (
     !save.notes?.trim() &&
     !Object.values(save.checked ?? {}).some(Boolean) &&
     !Object.values(save.items ?? {}).some(Boolean) &&
     !sphere.placements?.length &&
     !Object.keys(sphere.entranceConnections ?? {}).length &&
+    !sphere.uselessEntrances?.length &&
     !Object.keys((save.dungeonItems ?? {}) as object).length
   );
 }

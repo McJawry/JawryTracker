@@ -980,12 +980,19 @@ body.never-hide-stream-backdrop .stream-backdrop-setting {
   z-index: 1;
 }
 
+/* A full row - every button there is, and both markers - runs onto a second
+   line rather than breaking the buttons' own words apart. */
 .location-drop-title {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 4px 12px;
   flex: 0 0 auto;
+}
+
+.location-drop-title .location-drop-action {
+  white-space: nowrap;
 }
 
 .location-drop-action {
@@ -1005,6 +1012,13 @@ body.never-hide-stream-backdrop .stream-backdrop-setting {
   color: #101c46;
   outline: none;
   text-decoration: underline;
+}
+
+/* One that stays on (Duplicate exit?), filled in as the toolbar's toggles are. */
+.location-drop-action.active {
+  border-radius: 3px;
+  background: var(--accent);
+  color: #fff;
 }
 
 .location-drop-empty {
@@ -1061,9 +1075,9 @@ body.never-hide-stream-backdrop .stream-backdrop-setting {
   text-decoration: line-through;
 }
 
-/* Checked off by a "no" line in the hint notes rather than by hand - the same
-   struck-through row, in its own color so the two can be told apart. Two
-   classes deep to outrank the .inaccessible color. */
+/* Checked off as foolish, by a "no" line in the hint notes or by Clear dead,
+   rather than done - the same struck-through row, in its own color so the two
+   can be told apart. Two classes deep to outrank the .inaccessible color. */
 .location-drop-option.rando-marked.note-marked {
   color: #175a69;
 }
@@ -1073,6 +1087,13 @@ body.never-hide-stream-backdrop .stream-backdrop-setting {
    Two classes deep to outrank the .inaccessible color above. */
 .location-drop-option.entrance-drop-option.entrance-known {
   color: #000;
+}
+
+/* An entrance marked useless, crossed out as a checked location is. After
+   .entrance-known, which it outranks: recorded or not, it's done with. */
+.location-drop-option.entrance-drop-option.entrance-useless {
+  color: rgba(40, 30, 10, 0.45);
+  text-decoration: line-through;
 }
 
 /* Armed for item assignment - matches the sector's pulse on the map. */
@@ -2130,6 +2151,20 @@ body.stream-mode .empty-state {
   align-items: center;
   gap: 12px;
   min-width: 0;
+}
+
+/* With every runner's button the row can be more than a small window fits. The
+   toolbar's spare width goes first, then those go on a second line rather than
+   off the edge. */
+.main-tracker-toolbar-row:has(.race-view-switcher) {
+  flex-wrap: wrap;
+  row-gap: 4px;
+}
+
+.main-tracker-toolbar-row:has(.race-view-switcher) .map-toolbar {
+  flex: 1 1 auto;
+  width: auto;
+  max-width: calc(var(--map-size) + var(--map-side-tab-width) + 5px);
 }
 
 /* A race host's: the runners' runs combined, or one runner's to look at.
@@ -3384,6 +3419,20 @@ body.stream-mode .empty-state {
   pointer-events: none;
 }
 
+/* A sector hinted foolish, or with nothing left to go there for. Corner to corner, to stand out from across the map,
+   but see-through and under everything else in the cell, which still counts. */
+.sector-cross {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  fill: none;
+  stroke: rgb(150 20 20 / var(--sector-cross-opacity, 45%));
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  pointer-events: none;
+}
+
 .tracker-area-mark {
   position: absolute;
   right: 4%;
@@ -3620,6 +3669,12 @@ body.stream-mode .empty-state {
   margin: 0;
   padding-left: 1.33em;
   list-style: disc;
+}
+
+/* The steps of a path, with room for the number. */
+ol.requirement-list {
+  padding-left: 1.67em;
+  list-style: decimal;
 }
 
 .requirement-term {
@@ -4267,11 +4322,15 @@ body.popout-window.stream-mode[data-popout="hint-panel"] .popout-section-content
   align-self: center;
   height: 30px;
   margin: 0 3px;
+  padding: 0 8px;
   border: 1px solid var(--accent);
   border-radius: 6px;
   font-size: 0.7rem;
   font-weight: 800;
   letter-spacing: 0.03em;
+  /* At the left end, leaving the rest of the row for the hovered name. */
+  text-align: left;
+  white-space: nowrap;
   cursor: pointer;
 }
 
@@ -4299,6 +4358,29 @@ body.popout-window.stream-mode[data-popout="hint-panel"] .popout-section-content
   line-height: 1.25;
   overflow-wrap: anywhere;
   pointer-events: none;
+}
+
+/* Marking mode: the Done button's text has the first three columns, the name
+   the rest. Long names wrap to a second line, which the row has room for but
+   not a third - the smaller text and padding keep the longest location names
+   ("Thorned Fairy Island - Northeastern Lookout Platform ...") to two. */
+.tracking-item-grid .hovered-row-name.beside-done {
+  grid-column: 4 / span 5;
+  justify-content: flex-end;
+  padding: 0 3px 0 0;
+  font-size: 0.68rem;
+}
+
+.tracking-item-grid .hovered-row-name.beside-done span {
+  padding: 2px 5px;
+}
+
+/* Keeps the name off the chart button at the end of the row. Gives way before
+   the name does, so a long one takes that room too rather than wrapping
+   sooner than it has to. */
+.tracking-item-grid .chart-menu-button ~ .hovered-row-name.beside-done::after {
+  content: "";
+  flex: 0 9999 var(--tracker-slot);
 }
 
 /* The backdrop hugs the text rather than filling the row, and carries its own
@@ -4795,6 +4877,9 @@ body.popout-window.stream-mode[data-popout="hint-panel"] .popout-section-content
 
 .chart-cell-sector {
   width: 100%;
+  /* Kept while empty (a shuffled chart not found yet), or the icon would take
+     the line as well and outgrow its column. */
+  min-height: 1.1em;
   max-height: 2.2em;
   font-size: 0.4rem;
   line-height: 1.1;
@@ -4807,6 +4892,45 @@ body.popout-window.stream-mode[data-popout="hint-panel"] .popout-section-content
 .chart-cell.acquired .chart-cell-sector {
   opacity: 1;
   font-weight: 700;
+}
+
+/* A chart in hand whose island is still to be found. */
+.chart-cell-sector.unknown {
+  font-size: 0.62rem;
+  font-weight: 900;
+  opacity: 1;
+}
+
+/* The chart the map is asking about, or the one recorded on the island. */
+.chart-cell.armed {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 30%, transparent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+/* The chart leading to a sector, on the map while the chart menu is open. On
+   the left, across from the dungeon entrance badges. */
+.sector-chart {
+  position: absolute;
+  z-index: 3;
+  top: 21%;
+  left: 3%;
+  width: 40%;
+  aspect-ratio: 1;
+  pointer-events: none;
+}
+
+/* Everything else drawn on a sector steps back meanwhile - a few hinted items
+   beside its chart were too much to read at once. The location counts stay. */
+.sea-grid.charts-shown
+  :is(.sector-hint-icons, .sector-marker-icons, .sector-important-highlight, .tracker-area-entrance-badges) {
+  opacity: 0.25;
+}
+
+.sector-chart img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
 }
 
 /* Same purple glow the item grid uses while a location is armed. */

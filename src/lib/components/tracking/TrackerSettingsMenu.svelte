@@ -129,6 +129,17 @@
         </span>
       </label>
 
+      <label class="tracker-settings-option tracker-settings-slider">
+        <span>
+          <strong>Cross opacity</strong>
+          <em>How visible the map's crosses are.</em>
+        </span>
+        <span class="tracker-settings-slider-row">
+          <input type="range" min="0" max="100" step="5" bind:value={settings.sectorCrossOpacity} onchange={saveSettings} />
+          <span class="tracker-settings-slider-value">{settings.sectorCrossOpacity}%</span>
+        </span>
+      </label>
+
       <div class="tracker-settings-row">
         <span class="tracker-settings-label">
           Randomizer app folder{#if !settings.randoFolderPath}<span class="sync-warning" title="No randomizer folder set" aria-label="No randomizer folder set">&#x26a0;&#xfe0f;</span>{/if}

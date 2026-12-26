@@ -20,6 +20,13 @@ export interface SpoilerEntrance {
   target: string;
 }
 
+export interface SpoilerChart {
+  /** "Treasure Chart 7" */
+  chart: string;
+  /** The island it leads to. */
+  island: string;
+}
+
 export interface SpoilerLog {
   seed: string;
   /**
@@ -40,6 +47,8 @@ export interface SpoilerLog {
   /** The bosses the playthrough has to beat - in Race Mode, the required ones. */
   defeatedBosses: string[];
   entrances: SpoilerEntrance[];
+  /** Every chart in the seed and its island, shuffled or not. */
+  charts: SpoilerChart[];
   /** What each hint says, in the log's order, "They say that" left off. */
   hints: string[];
 }
@@ -101,6 +110,12 @@ export function parseSpoilerLog(text: string): SpoilerLog | null {
     if (match) entrances.push({ entrance: match[1], target: `${match[3]} -> ${match[2]}` });
   });
 
+  const charts: SpoilerChart[] = [];
+  sectionLines(lines, /^Charts for world \d+:/).forEach((line) => {
+    const match = /^\s+((?:Treasure|Triforce) Chart \d+):\s+(.+?)\s*$/.exec(line);
+    if (match) charts.push({ chart: match[1], island: match[2] });
+  });
+
   // Grouped under who gives them ("KoRL Hints:", "Outset Island - Old Man Ho
   // Ho:"); only the hints themselves are kept.
   const hints = sectionLines(lines, /^Hints:/)
@@ -111,7 +126,7 @@ export function parseSpoilerLog(text: string): SpoilerLog | null {
   const seed = /^seed:\s*(.+?)\s*$/m.exec(config)?.[1] ?? "";
   const permalink = /^Permalink:\s*(\S+)\s*$/m.exec(config)?.[1] ?? "";
   const hash = permalink && !/^plandomizer:\s*true\s*$/m.test(config) ? getSeedHash(permalink) : "";
-  return { seed, hash, config, startingInventory, placements, defeatedBosses, entrances, hints };
+  return { seed, hash, config, startingInventory, placements, defeatedBosses, entrances, charts, hints };
 }
 
 // The randomizer's seed hash (seedgen/seed.cpp, generate_seed_hash and

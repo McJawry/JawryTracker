@@ -19,7 +19,8 @@
     clearPendingLocationForItemAssignment,
     closeItemCardPicker,
     openItemCardPicker,
-    setMarkStartingMode
+    setMarkStartingMode,
+    toggleChartMenu
   } from "$lib/state/ui.svelte";
   import { sphere, saveSphereState } from "$lib/state/sphere.svelte";
   import { refreshSphereStartingGear } from "$lib/logic/sphere-logic-loading";
@@ -156,7 +157,7 @@
   // carrying, so the charts get their own board rather than 49 more cells in
   // the inventory grid - laid over it, and toggled from the slot under
   // Progressive Magic.
-  let chartMenuOpen = $state(false);
+  // Kept in shared state: the map shows the charts' islands while it is open.
   // Which copy to give up is asked from here and from the dungeon rows, so the
   // popup is raised through shared state rather than owned by this component.
 </script>
@@ -168,7 +169,7 @@
   {#if isGoMode()}
     <div class="go-mode-banner" aria-live="polite">GO MODE</div>
   {/if}
-  {#if chartMenuOpen && canTrackCharts()}
+  {#if ui.chartMenuOpen && canTrackCharts()}
     <ChartMenu />
   {/if}
   {#if ui.itemCardPicker}
@@ -263,11 +264,11 @@
       <button
         type="button"
         class="item-palette-slot tracking-item-slot chart-menu-button"
-        class:active={chartMenuOpen}
+        class:active={ui.chartMenuOpen}
         style="grid-column: {entry.column} / span 1; grid-row: {entry.row} / span 1"
-        title={chartMenuOpen ? "Close the chart menu" : "Charts"}
-        aria-pressed={chartMenuOpen}
-        onclick={() => (chartMenuOpen = !chartMenuOpen)}
+        title={ui.chartMenuOpen ? "Close the chart menu" : "Charts"}
+        aria-pressed={ui.chartMenuOpen}
+        onclick={toggleChartMenu}
       >
         <img src={trackerAsset("chart_menu")} alt="Charts" />
       </button>
@@ -288,7 +289,8 @@
     >
       &gt;DONE MARKING&lt;
     </button>
-  {:else if ui.hoveredRowName}
+  {/if}
+  {#if ui.hoveredRowName}
     <!-- The full name of whatever is under the pointer: the area a map cell
          stands for, what a hovered entrance would have been without entrance
          rando, or a location's whole name, since the lists shorten those to
@@ -296,7 +298,9 @@
 
          Shares the empty 7th row with the button above, for the same reason:
          the row already exists, so showing it never changes the item column's
-         height - and that height is what drives --map-size. -->
-    <p class="hovered-row-name"><span>{ui.hoveredRowName}</span></p>
+         height - and that height is what drives --map-size. While both are up
+         the name lies over the button's right side, clear of its text; it
+         ignores the pointer, so the button still takes clicks through it. -->
+    <p class="hovered-row-name" class:beside-done={ui.markStartingMode}><span>{ui.hoveredRowName}</span></p>
   {/if}
 </div>

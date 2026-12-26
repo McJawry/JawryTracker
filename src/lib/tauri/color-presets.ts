@@ -14,13 +14,17 @@ export interface ColorScheme {
   pageBackground: string;
   panelColor: string;
   streamBackdrop: string;
+  /** Of the crosses on the map. Only in presets of your own: a built-in one leaves it as it is. */
+  sectorCrossOpacity: number;
 }
 
 const COLOR_KEYS = ["pageBackground", "panelColor", "streamBackdrop"] as const;
 
+type Colors = Pick<ColorScheme, (typeof COLOR_KEYS)[number]>;
+
 export interface BuiltInColorPreset {
   name: string;
-  scheme: Omit<ColorScheme, "version">;
+  scheme: Colors;
 }
 
 /**
@@ -48,7 +52,7 @@ export const BUILT_IN_COLOR_PRESETS: BuiltInColorPreset[] = [
 ];
 
 /** Whether the colors in use right now are exactly this preset's. */
-export function isColorSchemeInUse(scheme: Omit<ColorScheme, "version">): boolean {
+export function isColorSchemeInUse(scheme: Colors): boolean {
   return COLOR_KEYS.every((key) => String(settings[key]).toLowerCase() === scheme[key].toLowerCase());
 }
 
@@ -57,7 +61,8 @@ export function currentColorScheme(): ColorScheme {
     version: 1,
     pageBackground: settings.pageBackground,
     panelColor: settings.panelColor,
-    streamBackdrop: settings.streamBackdrop
+    streamBackdrop: settings.streamBackdrop,
+    sectorCrossOpacity: settings.sectorCrossOpacity
   };
 }
 
@@ -71,6 +76,12 @@ export function applyColorScheme(scheme: Partial<ColorScheme> | null | undefined
       applied = true;
     }
   });
+  // Left alone when the preset predates it.
+  const opacity = scheme.sectorCrossOpacity;
+  if (typeof opacity === "number" && opacity >= 0 && opacity <= 100) {
+    settings.sectorCrossOpacity = opacity;
+    applied = true;
+  }
   if (applied) saveSettings();
   return applied;
 }

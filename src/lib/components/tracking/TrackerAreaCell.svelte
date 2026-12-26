@@ -11,13 +11,14 @@
   // purple when the pending location is one of its own. The real tracker's
   // right-click-clears-the-area is not implemented here, flagged to the user
   // as a deliberate divergence.
-  import { clearLocations, getAreaCount, getAreaLocationChoices } from "$lib/logic/locations";
+  import { clearLocations, getAreaCount, getAreaLocationChoices, getListedAreaLocations } from "$lib/logic/locations";
   import { getFoolishMarkName, toggleFoolishMark } from "$lib/logic/foolish-marks";
   import { streamLook } from "$lib/state/stream-look.svelte";
   import {
     openLocationDropList,
     ui,
     clearPendingEntranceAssignment,
+    clearPendingChartAssignment,
     getDungeonBeingPlaced,
     setHighlightSectorMode,
     showHoveredRowName,
@@ -25,7 +26,9 @@
   } from "$lib/state/ui.svelte";
   import { TRACKED_AREAS } from "$lib/gameData";
   import { getSectorHints, getStaticSectorIcons, getAreaHints } from "$lib/logic/map-icons";
-  import { assignDungeonToSector, canSectorHoldDungeon } from "$lib/logic/entrances";
+  import { assignDungeonToSector, canSectorHoldDungeon, getEntrancesForArea } from "$lib/logic/entrances";
+  import { areChartsRandomized, assignChartToSector, getChartForSector } from "$lib/logic/chart-tracking";
+  import { itemImage } from "$lib/logic/images";
   import { getMarkedSectors, toggleSectorMark } from "$lib/logic/boss-markers";
   import { canOpenSectorDoor, canSectorHoldBossMarker, isBossFoundOnSector } from "$lib/logic/entrance-paths";
   import MapIcon from "$lib/components/map/MapIcon.svelte";
@@ -40,6 +43,8 @@
     onEntranceBadgeClear,
     hintIconsOutside = false,
     dimmed = false,
+    foolish = false,
+    finished = false,
     mark = null
   }: {
     areaName: string;
@@ -54,6 +59,10 @@
     hintIconsOutside?: boolean;
     /** The artwork darkened - its location count left as it is. */
     dimmed?: boolean;
+    /** Hinted foolish, with nothing left to go there for. A sector gets a cross over it. */
+    foolish?: boolean;
+    /** Everything there and behind its entrances done, hinted or not. The same cross. */
+    finished?: boolean;
     /** A dungeon's boss: crossed out as not required, or checked as beaten. */
     mark?: "cross" | "check" | null;
   } = $props();
@@ -95,9 +104,17 @@
   // sector its entrance cannot be on is shaded and refuses it.
   const placingDungeon = $derived(targetKind === "sector" ? getDungeonBeingPlaced() : "");
   const entranceBlocked = $derived(Boolean(placingDungeon) && !canSectorHoldDungeon(placingDungeon, areaName));
+  // Where the seed shuffles the charts: the one found to lead here, and the one
+  // the map is being asked about. An island has one chart, so a sector that
+  // already has another is shaded.
+  const sectorChart = $derived(targetKind === "sector" && areChartsRandomized() ? getChartForSector(areaName) : "");
+  const placingChart = $derived(targetKind === "sector" && areChartsRandomized() ? ui.pendingChartAssignment : null);
+  const chartBlocked = $derived(Boolean(placingChart && sectorChart && sectorChart !== placingChart));
   const blockedReason = $derived(
     markerBlocked
       ? "this seed's settings can't put a required boss here"
+      : chartBlocked
+        ? `${sectorChart} already leads here`
       : entranceBlocked
         ? `this seed's settings can't put ${placingDungeon} here`
         : ""
@@ -105,7 +122,7 @@
 
   const isPulsing = $derived(
     ui.pendingLocationForItemAssignment !== null &&
-      getAreaLocationChoices(areaName, targetKind).includes(ui.pendingLocationForItemAssignment)
+      getListedAreaLocations(areaName, targetKind).includes(ui.pendingLocationForItemAssignment)
   );
 
   function handleClick(event: MouseEvent) {
@@ -116,6 +133,13 @@
     // the location list would otherwise open on top of what is being marked.
     if (ui.highlightSectorMode && targetKind === "sector") {
       if (!markerBlocked) toggleSectorMark(areaName);
+      return;
+    }
+    if (placingChart) {
+      // Stays armed on a sector that is taken: the click was a miss.
+      if (chartBlocked) return;
+      assignChartToSector(placingChart, areaName);
+      clearPendingChartAssignment();
       return;
     }
     if (ui.pendingEntranceAssignment) {
@@ -139,19 +163,25 @@
       setHighlightSectorMode(false);
       return;
     }
+    // The same for a chart waiting on its island: skipped, not cleared.
+    if (ui.pendingChartAssignment) {
+      clearPendingChartAssignment();
+      return;
+    }
     // Suspended while an item is being dragged: right-click then means
     // "open this area's list so I can pin the item to one location".
     if (ui.itemDrag) return;
     if ((event.target as HTMLElement).closest("button")) return;
-    const locations = getAreaLocationChoices(areaName, targetKind);
-    if (!locations.length) return;
     // In mark mode the area is marked foolish instead - a "no" line, which
-    // checks it off the same way.
+    // checks off what a hint means by the area, whatever its list shows. One
+    // with only entrances can be foolish too: for what's behind them.
     if (ui.markStartingMode) {
-      toggleFoolishMark("area", getFoolishMarkName(areaName, targetKind));
+      const name = getFoolishMarkName(areaName, targetKind);
+      if (getAreaLocationChoices(areaName, targetKind).length || getEntrancesForArea(name).length) toggleFoolishMark("area", name);
       return;
     }
-    clearLocations(locations, { withDependents: true });
+    const locations = getListedAreaLocations(areaName, targetKind);
+    if (locations.length) clearLocations(locations, { withDependents: true });
   }
 
 </script>
@@ -161,18 +191,30 @@
 <div
   class="tracker-area-cell"
   class:pulsing={isPulsing}
-  class:drag-target={ui.itemDrag !== null || (Boolean(placingDungeon) && !entranceBlocked)}
+  class:drag-target={ui.itemDrag !== null || (Boolean(placingDungeon) && !entranceBlocked) || (Boolean(placingChart) && !chartBlocked)}
   class:sector-blocked={Boolean(blockedReason)}
   class:dimmed
   style={background ? `background-image: url(${background})` : ""}
-  title={blockedReason ? `${areaName} - ${blockedReason}` : areaName}
+  title={blockedReason
+    ? `${areaName} - ${blockedReason}`
+    : foolish
+      ? `${areaName} - foolish: nothing useful here or behind its entrances`
+      : finished
+        ? `${areaName} - nothing left here or behind its entrances`
+        : areaName}
   data-area-name={areaName}
   data-target-kind={targetKind}
   onclick={handleClick}
   oncontextmenu={handleContextMenu}
-  onmouseenter={() => showHoveredRowName(areaName)}
+  onmouseenter={() => showHoveredRowName(sectorChart ? `${areaName} - ${sectorChart}` : areaName)}
   onmouseleave={clearHoveredRowName}
 >
+  {#if (foolish || finished) && targetKind === "sector"}
+    <!-- First, so the hints, markers and count are drawn over it. -->
+    <svg class="sector-cross" viewBox="0 0 24 24" preserveAspectRatio="none" aria-label={foolish ? "Foolish" : "Nothing left"}>
+      <path d="M3 3 L21 21 M21 3 L3 21" />
+    </svg>
+  {/if}
   {#if label}
     <div class="tracker-area-label" style="font-size: {fontSize}">{label}</div>
   {/if}
@@ -204,6 +246,14 @@
     <svg class="tracker-area-mark cross" viewBox="0 0 24 24" aria-label="Not required"><path d="M6 6 L18 18 M18 6 L6 18" /></svg>
   {:else if mark === "check"}
     <svg class="tracker-area-mark check" viewBox="0 0 24 24" aria-label="Beaten"><path d="M4.5 12.5 L9.5 17.5 L19.5 6.5" /></svg>
+  {/if}
+  {#if sectorChart && ui.chartMenuOpen}
+    <!-- Only while the chart menu is open: the map stays clear the rest of the
+         time, and hovering the sector names its chart either way. -->
+    <div class="sector-chart" aria-label={sectorChart}>
+      <img src={itemImage(sectorChart)} alt="" />
+      <span class="chart-cell-number">{sectorChart.match(/\d+$/)?.[0]}</span>
+    </div>
   {/if}
   <div class="tracker-area-fraction {count.colorClass}">{count.text}</div>
   {#if entranceBadges.length}

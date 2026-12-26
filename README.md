@@ -84,7 +84,10 @@ The tracker is split into sections: **Control Panel**, **Main Tracker**, **Spher
 | **KorL+Starting** | While it's on, right-clicking an area on the map, or clicking a location in a location list, marks it foolish: the tracker adds a `no` line for it to the hint notes, just as if you'd typed it. Do the same again to take the line out. **Clear All** in a location list marks the whole area. If the seed gives out random starting items, clicking an item in the Item Tracker marks it as one of them, and the item grid flashes. Click the button again, or **>DONE MARKING<** under the item grid, to stop. |
 | **Clear dead** | Checks off every location that can't hold anything the seed needs (see [Clear dead](#clear-dead) below). One undo puts them all back, and the tooltip lists what the last press cleared. |
 | Ho Ho / Blue Chu checkboxes | Show or hide the Old Man Ho Ho and Blue Chu Jelly markers on the map, when the seed tracks them. |
-| **Mark sectors leading to a required boss** | Click sectors on the map to flag them with a marker. While you're marking, sectors where the seed's entrance settings can't put a required boss are shaded and can't be clicked. The marker spins once you can open the door on that sector, and settles once the boss behind it is found. Right-click the map to stop marking. In race mode with neither dungeon nor boss entrances shuffled, the markers place themselves once your path hints settle every required boss: by naming it, or by pointing into its dungeon. Until then (two hints name the same boss, say, or one names Ganondorf) none are placed. You can still take one off by clicking it. |
+| **Mark sectors leading to a required boss** | Click sectors on the map to flag them with a marker. While you're marking, sectors where the seed's entrance settings can't put a required boss are shaded and can't be clicked. The marker spins once you can open the door on that sector, and settles once the boss behind it is found. With dungeon or boss entrances mixed in with the others, a boss that isn't required can be there too. So when the seed has at least as many path hints as required bosses, only a boss your path hints name settles it, unless you have every path hint and they still leave one unnamed. Right-click the map to stop marking. In race mode with neither dungeon nor boss entrances shuffled, the markers place themselves once your path hints settle every required boss: by naming it, or by pointing into its dungeon. Until then (two hints name the same boss, say, or one names Ganondorf) none are placed. You can still take one off by clicking it. |
+| **Showing: Entrances / Exits** | Switches what the entrance lists show, when entrances are shuffled. **Exits** turns them around: every exit, and which entrance leads to it. See [Location lists](#location-lists). |
+| **Show path** | Opens a search over the map, when entrances are shuffled. Pick an entrance or exit to see the whole path you've recorded through it, step by step: what led there, and where it goes next. What you looked up is highlighted. **Go to** on a step opens the list it's in, entrances or exits depending on **Showing**. When a place can be reached or left another way you've recorded, that's listed too, and clicking it shows that path instead. |
+| **Locations: Entrance / Vanilla** | Switches which area locations are listed under, when entrances are shuffled. **Entrance** lists them under the area that leads to them, once you've recorded it. **Vanilla** lists them under their original area, as if entrances weren't shuffled. See [Location lists](#location-lists). |
 
 **Tracker settings (⚙️)**
 
@@ -101,6 +104,8 @@ The tracker is split into sections: **Control Panel**, **Main Tracker**, **Spher
 - **Display item on location list**: show the icon of the item recorded at each location in the
   location lists.
 - **Location tooltip size**: how large the requirement tooltip is drawn.
+- **Cross opacity**: how strongly the crosses over sectors on the [map](#sea-chart) are drawn. At
+  0% they're hidden. It's saved with your color presets in **Settings → Appearance**.
 - **Randomizer app folder** (⚠️ while none is set): **Change folder** picks the folder the
   randomizer app is in and syncs from it. **Sync** re-reads `config.yaml` from that folder, and
   the result shows underneath.
@@ -115,6 +120,13 @@ Each press checks off what the seed's settings, your hints and your boss marks r
   placed, a dungeon recorded on an unmarked island is ruled out even before you know the rest.
   A path hint that names a dungeon, like `DRC to Gohdan`, counts that dungeon as required,
   whichever boss it points to: race mode leaves path items out of the other dungeons.
+- **Race mode dungeons a `no` line names**, like `no earth temple`, with the boss found behind
+  them. Write one when the King of Red Lions tells you on entering a dungeon that it's
+  unrequired. A dungeon the tracker knows is required keeps its boss, whatever the line says.
+  If an Old Man Ho Ho calls a dungeon foolish instead, write `earth temple foolish`: in race mode
+  they only say that about required dungeons, so that line leaves the boss for you to beat.
+- **Race mode bosses that aren't required**, wherever they are, once every required boss is
+  known.
 - **Foolish areas**, from `foolish` lines and from `no` lines naming an area: every location in
   the area, plus any dungeon whose entrance is on a foolish island, as the randomizer counts it,
   and the letters elsewhere that hang on those locations.
@@ -133,10 +145,23 @@ Each press checks off what the seed's settings, your hints and your boss marks r
   also skips an item the tracker thinks beating the seed needs: either a hint is wrong, or the
   tracker doesn't know yet which race mode bosses are left out.
 
-A location behind an entrance you haven't recorded is never cleared, and neither is a location
-a hint says holds a required or possibly required item. In race mode, a boss's heart container
-is only cleared once the tracker knows that boss isn't required: a foolish dungeon can still be
-a required one, with its boss to beat.
+With dungeon or boss entrances mixed in with the others, a boss can be anywhere, so the tracker
+needs more to go on:
+
+- Boss markers don't rule out dungeons, and knowing the required bosses only does once you've
+  found all of them. Then a dungeon with only unrequired bosses behind it is ruled out. A `no`
+  line rules one out right away.
+- An unrequired boss that sends a letter is left alone while that letter could still hold
+  something useful. It's cleared once the letter is checked, or ruled out along with the dungeon
+  the boss is behind.
+
+Foolish areas, unrequired dungeons and unrequired bosses show in the same color as locations a
+`no` line checks off, so you can tell them from the ones you've done. A dungeon's entrances are
+never marked useless because the dungeon is foolish or unrequired: they can still lead somewhere
+useful.
+
+Apart from unrequired bosses, a location behind an entrance you haven't recorded is never
+cleared. Neither is a location a hint says holds a required or possibly required item.
 
 ### Item Tracker
 
@@ -175,9 +200,29 @@ The map shows all 49 sectors of the Great Sea.
   - **Black**: everything is checked.
   - A **?** in place of the remaining count means the sector has entrances you haven't recorded
     yet.
-  - A **-** means the seed puts no locations there.
+  - A **-** means the seed puts no locations there, and it has no shuffled entrances either.
 - **Hint icons** show the items your notes place in that sector. **Ho Ho** and **Blue Chu**
   markers sit along the top and fade once marked.
+- A **red cross** over a sector means there's no point in going there, or in going back in when
+  another entrance brings you out there. A sector gets one when nothing is left there: all its
+  locations are checked, and each of its entrances is marked useless or has nothing left behind it.
+  One the seed puts nothing in is crossed out from the start. Uncheck something, or bring an
+  entrance back, and the cross is gone. It stays uncrossed while:
+  - An entrance there isn't explored, unless nothing it could still lead to has anything left.
+  - It's marked as leading to a required boss that hasn't been found yet.
+  - Its **Ho Ho** isn't marked. **Blue Chu** markers don't count, as no single jelly is needed.
+  - Something left elsewhere sends you there, like Forest Haven's water for the withered trees.
+- A **foolish** sector, from a `foolish` line or a `no` line naming it, is crossed out before all of
+  that is done, as nothing useful is there or behind its entrances. These ones aren't:
+  - One marked as leading to a required boss, or known to, until that boss is beaten.
+  - One with an entrance, in it or in a room behind it, that leads or could still lead to a part of
+    another area you can't sail to, like the top of Overlook Island. The hint says nothing about
+    what's there, or behind the entrances there. With entrances fully mixed and decoupled, that
+    keeps most foolish sectors uncrossed until you've explored them, or marked what's left useless.
+    It ends early if there's nothing left to do on any such spot that hasn't been found yet.
+  - Any of them, in race mode, when the seed has fewer path hints than required bosses. A boss
+    nothing hints at could be behind any of them, so one is only crossed out once every entrance
+    in it and behind it is explored or marked useless, and nothing useful turned up.
 - **Left-click** a sector to open its [location list](#location-lists).
 - **Right-click** a sector to clear it: every location in it is marked checked.
 - Dungeon abbreviations on a sector show which dungeon entrance you placed there. Right-click
@@ -193,6 +238,12 @@ toggles it, and right-clicking it starts recording an item.
   what was there. See [Recording where an item was found](#recording-where-an-item-was-found).
 - **Hover** a location to see its requirements. Each part is colored by whether you have it,
   and entrance paths are included when entrances are shuffled.
+  - A path through several entrances is numbered, in the order you take them. One through Hyrule
+    starts with how you get in there.
+  - A location listed under several areas shows each one its own path, starting there. So do the
+    entrances in an entrance list.
+  - If that path is blocked for now but another isn't, **Blocked for now. Open path** shows the
+    one you can take.
 - **Colors:**
   - Red: out of reach.
   - Faded: checked.
@@ -200,9 +251,61 @@ toggles it, and right-clicking it starts recording an item.
 - The number left of a name is its **sphere**. **?** means it depends on an item you haven't
   placed, and **-** means the logic can't reach it.
 - **Clear All** marks the whole list checked.
+- With **Locations: Vanilla** picked above the map, each area lists the locations it has without
+  entrance randomizer, for finding one by where it normally is: Horseshoe Cave's chest is under
+  Horseshoe Island, whichever entrance leads there.
+  - Locations behind entrances you haven't recorded are listed too. Hover one for the entrances to
+    take, once you've found a way there.
+  - The counts on the map and right-clicking an area to clear it follow the lists, so no area's
+    total is a **?**.
+  - Hints, foolish areas and **Clear dead** still go by the area that leads to a location, and so
+    do the counts on a stream.
+  - The tracker remembers which one you picked.
 - **Entrances** switches to the area's entrance list when entrances are shuffled. Click an
   entrance, then choose where it led. **×** forgets a recorded entrance, and **Filter** narrows
   long lists.
+  - **Right-click** an entrance, recorded or not, to mark it useless: it's crossed out and moves
+    to the bottom of the list. Right-click it again to bring it back. This is only a reminder, and
+    changes nothing about what the tracker thinks you can reach.
+  - When choosing where an entrance led, right-click the exit instead to record it and mark the
+    entrance useless in one go.
+  - With coupled entrances, both sides are marked. With decoupled entrances, only the one you
+    marked is.
+  - The mark carries back along the path you recorded: the entrance that led there is marked too,
+    then the one that led to that, and so on. It stops at a place that still has a location to
+    check or another entrance that isn't marked. Bringing an entrance back brings those back too.
+  - A path you record later that leads straight to a useless entrance is marked by itself, when
+    there's nothing else left where it comes out. Changing or forgetting that path brings the
+    entrance back.
+  - The entrances of a foolish area that's [crossed out on the map](#sea-chart) are crossed out
+    too, with the ones in the rooms behind it, and so is any path you've recorded that only leads
+    there. They come back if you take the hint away, or if the area stops being crossed out.
+    Right-clicking one only takes off a mark of your own.
+  - **Duplicate exit?** is for when you come out of an exit you've already recorded. It swaps the
+    list for the exits you've used, each with the entrance that leads there. With caves shuffled
+    and entrances decoupled, one exit has two entrances leading to it, because Ice Ring Isle's two
+    ways out share a spot. The button is there on every entrance until you've recorded those two,
+    and then the Ice Ring Isle exit that's left over goes from the lists.
+  - After you choose where an entrance led, **Go to exit area →** opens the entrance list of the
+    island or dungeon you came out in. It isn't shown when the exit's own entrances are already in
+    the list you have open, as they are for a house, cave or boss arena.
+- With **Showing: Exits** picked above the map, **Entrances** becomes **Exits**, for when you've
+  forgotten how you got somewhere. It lists the area's exits as `exit <- entrance that leads to
+  it`: black when you've recorded what leads there, blue with a **?** when you haven't.
+  - An exit is always listed under the area it's normally in: Windfall's jail is under Windfall
+    Island, wherever its entrance turned out to be.
+  - A room's **Exit** is the way out of it. Coming out of Rose's House onto Outset is
+    `Outset Rose's House Exit`. These are only listed when entrances are decoupled.
+  - Click an exit to set which entrance leads there, or to change it. Entrances you can reach come
+    first, and ones you've already recorded as leading somewhere else aren't offered. Right-click
+    an entrance there to pick it and mark it useless. The **x** next to an exit forgets the path.
+  - **Duplicate exit?** adds a second entrance to an exit instead of changing the one it has. The
+    exit is then listed twice, once for each.
+  - Hover an exit for the way to the entrance that leads there. Right-click it to mark that
+    entrance useless, along with the ones that led to it.
+- **Chart: ?** sets which chart leads to the island, when [charts are randomized](#charts).
+- Every area opens, even one the seed puts nothing in. The list says when there are no locations
+  or shuffled entrances there.
 - Ho Ho and Blue Chu markers for a sector are marked here, even on sectors with no locations.
 - Clicking **x Close**, pressing **Escape** on the keyboard or your mouse's back button goes back a step, then closes the list.
 
@@ -248,6 +351,9 @@ The row under the map holds the six dungeons and four other areas: **Mailbox**, 
 **Hyrule** and **Ganon's Tower**. They work like map sectors: click one for its location list,
 right-click to clear it.
 
+- A foolish area here is dimmed and crossed out when a foolish sector would be. So is a foolish dungeon, or
+  one entered from a foolish island, except in race mode: a foolish dungeon there still has a
+  required boss to beat.
 - The dungeons show what race mode is known to ask of them, as the race grid layout does. A
   dungeon left out is dimmed and crossed out, once path hints, chart marks or the seed's number
   of required dungeons show which ones they are. A required dungeon gets dimmed with a green
@@ -270,6 +376,20 @@ island it maps.
 - The toggle at the top orders charts by number instead, which works as a checklist of missing
   charts.
 
+**When the seed randomizes charts**, no chart's island is known up front, so the menu is always in
+number order and each chart shows the island you recorded for it, or **?** if you hold it without
+one.
+
+- **Click** a chart to mark it held. The map then asks which island it leads to: click that
+  sector, or right-click or press **Escape** to skip. Islands that already have a chart are shaded.
+- Recording a chart at an armed location asks the same question right after.
+- Click a chart that has an island to move it, or **right-click** it to clear both the chart and
+  its island.
+- While the menu is open, the map shows each island's chart number and fades its other icons. With
+  it closed, hover a sector to see its chart.
+- You can also start from the island: **Chart: ?** in its [location list](#location-lists).
+- An island's sunken treasure counts as reachable once you've recorded its chart.
+
 ---
 
 ## Notes
@@ -290,7 +410,7 @@ closest item, area, location or boss, so short forms work.
 | `hookshot at needle rock` | **Item hint**: the Hookshot is somewhere in an area. `in` and `on` work too. |
 | `bombs in windfall jail maze chest` | **Location hint**: when the text matches a single location, the hint points at that location. |
 | `sword r at headstone` | Item hint marked **required**. Add `r`, `p` or `n` after the item for *required*, *possibly required* or *not required*. |
-| `no ganon maze` | Marks an area or a single location as **foolish**, and checks it off without visiting it. Several areas can be named at once, and the line shows in red. **KorL+Starting** mode writes these lines for you (see [Toolbar](#toolbar)). It doesn't show in the Hint Panel, unless the tracker can't tell what it names: then it shows under **Review**. In race mode, a line naming a dungeon leaves its boss unchecked, since a required dungeon's boss still has to be beaten. **Clear dead** checks off the bosses race mode leaves out, and treats the line as foolish (see [Clear dead](#clear-dead)). |
+| `no ganon maze` | Marks an area or a single location as **foolish**, and checks it off without visiting it. Several areas can be named at once, and the line shows in red. With entrances shuffled, it also checks off what you find behind the area's entrances as you record them, dungeons included, up to where they come out on another island. **KorL+Starting** mode writes these lines for you (see [Toolbar](#toolbar)). It doesn't show in the Hint Panel, unless the tracker can't tell what it names: then it shows under **Review**. In race mode, a line naming a dungeon leaves its boss unchecked until you press **Clear dead**, which takes the dungeon as unrequired unless it knows better (see [Clear dead](#clear-dead)). |
 
 Common abbreviations work for areas, for example **FF**, **DRI**, **DRC**, **FW**, **FH**,
 **GT**, **NFI** and **SFI**, and for bosses, for example **KD**. Small and big keys can be written
@@ -453,7 +573,8 @@ Open **Settings** from the Control Panel.
   - **Stream mode** makes the Hint Panel see-through and paints a **stream backdrop** color
     behind the hint panel, item grid and dungeon row, ready for a chroma key.
   - **Presets** has built-in color sets.
-  - **Custom Color Presets** saves your own.
+  - **Custom Color Presets** saves your own, with the map's **Cross opacity** from the tracker
+    settings (⚙️).
 - **Layout**:
   - Save and load window layouts, or **Reset layout to default**.
   - **Import portable preferences…** copies the layout and every preset from an older copy of
@@ -493,6 +614,7 @@ folder** (`Documents/JawryTracker`, shared by every copy of the app on the compu
     in that area. A foolish area, and a location hinted to hold something the seed doesn't need,
     are written as `no` lines.
   - every item its playthrough finds, recorded at its location, with the location checked
+  - when charts are randomized, the island each chart it finds leads to
   - in Race Mode, the sectors leading to the bosses the playthrough beats
   - if the playthrough buys from the Potion Shop, enough Blue Chu Jellies to make 15. The log
     doesn't say which ones the run picked up, so the first ones on the map are marked.

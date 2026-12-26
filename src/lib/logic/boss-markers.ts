@@ -58,6 +58,54 @@ export function getPathHintedBosses(): string[] {
   return [...hinted];
 }
 
+/** What the config and the path hints say of the bosses race mode asks for. */
+export interface BossHints {
+  /** Every required boss, once the config or the hints name them all - empty until then. */
+  named: string[];
+  /** The ones the hints point at so far. */
+  hinted: string[];
+  /**
+   * Whether a hint not found yet will name another. The randomizer gives every
+   * required boss a path hint before it hands out a second one
+   * (generatePathHintLocations), so with enough of them to go round a boss that
+   * has none yet can't be taken for a required one until they are all in.
+   */
+  waiting: boolean;
+}
+
+let bossHintsCache: { revision: number; options: unknown; requiredBosses: unknown; value: BossHints } | null = null;
+
+export function getBossHints(): BossHints {
+  // Asked on every reachability lookup, and kept the way getHintedSectors is.
+  const { sphereOptions: options, requiredBosses } = data;
+  const revision = hintsRevision.value;
+  if (
+    bossHintsCache?.revision === revision &&
+    bossHintsCache.options === options &&
+    bossHintsCache.requiredBosses === requiredBosses
+  ) {
+    return bossHintsCache.value;
+  }
+  const value = readBossHints();
+  bossHintsCache = { revision, options, requiredBosses, value };
+  return value;
+}
+
+function readBossHints(): BossHints {
+  const hinted = getPathHintedBosses();
+  const options = data.sphereOptions ?? {};
+  if (normalize(String(options.progression_dungeons ?? "")) !== "race mode") return { named: [], hinted, waiting: false };
+
+  const listed = Object.keys(REQUIRED_BOSS_OPTION_KEYS).filter((boss) => data.requiredBosses.has(normalize(boss)));
+  if (listed.length) return { named: listed, hinted, waiting: false };
+
+  const needed = Number(options.num_required_dungeons) || 0;
+  if (needed && hinted.length === needed) return { named: hinted, hinted, waiting: false };
+  const total = Number(options.path_hints) || 0;
+  const found = hints.filter((hint) => hint.type === "path").length;
+  return { named: [], hinted, waiting: needed > 0 && total >= needed && found < total };
+}
+
 /**
  * The dungeons a path hint points into, to whichever boss: "DRC to Gohdan" puts
  * a path item inside Dragon Roost Cavern. A hint names a dungeon's checks by

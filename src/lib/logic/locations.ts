@@ -8,12 +8,15 @@ import { WWRSphereEngine } from "$lib/logic";
 import { BOSS_LOCATIONS, TRACKED_AREAS, LOCATION_ORDER_OVERRIDES } from "$lib/gameData";
 import { getAreaFromLocation, unique } from "$lib/logic/data-loading";
 import {
+  findEntranceIslands,
   getEntranceConnection,
   getEntrancesForArea,
   getLocationRegions,
   getOwnRegion,
   getSectorAreaName,
   getLocationWorldArea,
+  getShuffledEntrances,
+  getUsualLocationRegions,
   isEntranceConnected,
   isLocationAreaDiscovered
 } from "$lib/logic/entrances";
@@ -129,9 +132,10 @@ function getNoteKeptBossLocations(raceMode: boolean): Set<string> {
  * Worked out from the lines each time they change rather than written into
  * the checked state, so deleting the line unchecks them again - and so they
  * can be told apart from a check made by hand. An area's checks are the ones
- * its list on the map shows, which can grow as entrances are recorded, so the
- * recorded entrances are part of what this is kept against. A line naming a
- * boss's location itself checks it off.
+ * its list on the map shows and any in dungeons found behind its entrances,
+ * which can grow as entrances are recorded, so the recorded entrances are part
+ * of what this is kept against. A line naming a boss's location itself checks
+ * it off.
  */
 export function getNoteCheckedLocationKeys(): Set<string> {
   const revision = hintsRevision.value;
@@ -152,7 +156,11 @@ export function getNoteCheckedLocationKeys(): Set<string> {
         keys.add(normalize(check.name));
         return;
       }
-      getSphereHintAreaLocations(check.name)
+      // Shuffled, a dungeon is found behind an island's entrances like any
+      // other room there. Unshuffled, it is its own place to rule out: Clear
+      // dead does, but its keys may be worth going in for.
+      const inside = getShuffledEntrances().length ? getFoolishAreaLocations(check.name) : getSphereHintAreaLocations(check.name);
+      inside
         .map(normalize)
         .filter((key) => !kept.has(key))
         .forEach((key) => keys.add(key));
@@ -214,7 +222,8 @@ export function toggleLocationChecked(location: string): void {
   setChecked(id, !checked[id]);
 }
 
-export function getAreaLocationChoices(areaName: string, targetKind: "sector" | "area"): string[] {
+/** The names an area's cell answers to, normalized. */
+function getCellAreaKeys(areaName: string, targetKind: "sector" | "area"): string[] {
   const possibleAreas = [areaName];
   if (targetKind === "sector") {
     // Only the sector's own island. Keeping the bare name as well handed the
@@ -237,7 +246,15 @@ export function getAreaLocationChoices(areaName: string, targetKind: "sector" | 
     if (trackedArea) possibleAreas.push(trackedArea.name, ...trackedArea.matchNames);
   }
 
-  const areaKeys = unique(possibleAreas).map(normalize);
+  return unique(possibleAreas).map(normalize);
+}
+
+/**
+ * The locations an area leads to now. What hints, foolish areas and Clear dead
+ * mean by an area; its cell and list show getListedAreaLocations.
+ */
+export function getAreaLocationChoices(areaName: string, targetKind: "sector" | "area"): string[] {
+  const areaKeys = getCellAreaKeys(areaName, targetKind);
   // The seed's randomized pool, for dungeon/misc cells as well as sectors.
   // Those two used to read a separate, wider set that ignored the
   // progression_* options, so a dungeon listed checks the seed never
@@ -255,6 +272,24 @@ export function getAreaLocationChoices(areaName: string, targetKind: "sector" | 
   });
 }
 
+/**
+ * The locations an area's cell and list show: the ones it leads to, or with
+ * Locations set to Vanilla, the ones that are there without entrance
+ * randomizer - behind entrances still to be found as well.
+ */
+export function getListedAreaLocations(
+  areaName: string,
+  targetKind: "sector" | "area",
+  vanilla = settings.vanillaLocationLists
+): string[] {
+  if (!vanilla) return getAreaLocationChoices(areaName, targetKind);
+  const areaKeys = getCellAreaKeys(areaName, targetKind);
+  return getAvailableLocations().filter((location) => {
+    const regions = getUsualLocationRegions(location);
+    return (regions.length ? regions : [getAreaFromLocation(location)]).some((region) => areaKeys.includes(normalize(region)));
+  });
+}
+
 // Ported from getSphereHintAreaLocations() (dev/app/app.js:2768).
 export function getSphereHintAreaLocations(areaName: string): string[] {
   // A hint that says "Forsaken Fortress" means the fortress, not the water
@@ -264,6 +299,28 @@ export function getSphereHintAreaLocations(areaName: string): string[] {
   const isTrackedArea = TRACKED_AREAS.some((area) => normalize(area.name) === normalize(areaName));
   const isSector = !isTrackedArea && data.sectors.some((sector) => normalize(sector) === normalize(areaName));
   return getAreaLocationChoices(areaName, isSector ? "sector" : "area");
+}
+
+/**
+ * What a foolish hint for an area covers: the locations it leads to, and for an
+ * island the ones in dungeons entered from it too, which the randomizer counts
+ * as the island's. It stops where the entrances come out on another island.
+ */
+export function getFoolishAreaLocations(areaName: string): string[] {
+  const found = getSphereHintAreaLocations(areaName);
+  const island = getNamedIsland(areaName);
+  if (!island) return found;
+  const fromIsland = getAvailableLocations().filter((location) =>
+    findEntranceIslands(getLocationWorldArea(location)).some((name) => normalize(name) === normalize(island))
+  );
+  return unique([...found, ...fromIsland]);
+}
+
+/** The island an area's name stands for, if it's one - a dungeon's name is the dungeon. */
+function getNamedIsland(areaName: string): string {
+  if (TRACKED_AREAS.some((area) => normalize(area.name) === normalize(areaName))) return "";
+  const area = data.sphereWorld?.areas?.[normalize(getSectorAreaName(areaName))];
+  return area?.island && normalize(area.island) === normalize(area.name) ? area.island : "";
 }
 
 /**
@@ -356,6 +413,8 @@ export interface AreaAccessibility {
   accessible: number;
   remaining: number;
   colorClass: "done" | "stuck" | "open";
+  /** Any entrance here at all, recorded or not. */
+  hasEntrances: boolean;
   /** Any entrance here still unrecorded, so the total is not yet knowable. */
   hasUndiscoveredEntrances: boolean;
 }
@@ -367,9 +426,14 @@ export interface AreaAccessibility {
 // own dispatching $effect, rather than recomputing reachability per cell.
 // The total reads "?" while the area still has an unrecorded entrance: what
 // lies beyond it is unknown, so no honest count exists yet. Every dungeon
-// shows this until its boss and miniboss doors are found.
-export function getAreaAccessibility(areaName: string, targetKind: "sector" | "area"): AreaAccessibility {
-  const locations = getAreaLocationChoices(areaName, targetKind);
+// shows this until its boss and miniboss doors are found. Counted by where
+// locations are in vanilla, no entrance changes the total.
+export function getAreaAccessibility(
+  areaName: string,
+  targetKind: "sector" | "area",
+  vanilla = settings.vanillaLocationLists
+): AreaAccessibility {
+  const locations = getListedAreaLocations(areaName, targetKind, vanilla);
   const remainingLocations = locations.filter((location) => !isLocationMarked(location));
   const remaining = remainingLocations.length;
 
@@ -382,9 +446,10 @@ export function getAreaAccessibility(areaName: string, targetKind: "sector" | "a
   // The sector cell asks its island about entrances, not the dungeon that
   // shares its name - the Forsaken Fortress sector has no doors of its own.
   const cellArea = targetKind === "sector" ? getSectorAreaName(areaName) : areaName;
-  const hasUndiscoveredEntrances = getEntrancesForArea(cellArea).some((entrance) => !isEntranceConnected(entrance));
+  const entrances = getEntrancesForArea(cellArea);
+  const hasUndiscoveredEntrances = !vanilla && entrances.some((entrance) => !isEntranceConnected(entrance));
 
-  return { accessible, remaining, colorClass, hasUndiscoveredEntrances };
+  return { accessible, remaining, colorClass, hasEntrances: entrances.length > 0, hasUndiscoveredEntrances };
 }
 
 /** What an area's cell shows under it, and in which color. */
@@ -397,14 +462,19 @@ export interface AreaCount {
  * An area's location count as its cell shows it: "accessible/remaining", with
  * a "?" for a total not knowable while an entrance is unrecorded. An area the
  * seed puts nothing in reads as a dash - keyed on the area having no locations
- * at all, not on the counts being zero: a sector you have fully checked also
- * reads 0/0 and should keep showing that.
+ * or entrances at all, not on the counts being zero: a sector you have fully
+ * checked also reads 0/0 and should keep showing that, and so should one with
+ * only entrances, which still has a list worth opening.
  */
-export function getAreaCount(areaName: string, targetKind: "sector" | "area"): AreaCount {
-  const accessibility = getAreaAccessibility(areaName, targetKind);
-  const hasNoLocations = getAreaLocationChoices(areaName, targetKind).length === 0;
+export function getAreaCount(
+  areaName: string,
+  targetKind: "sector" | "area",
+  vanilla = settings.vanillaLocationLists
+): AreaCount {
+  const accessibility = getAreaAccessibility(areaName, targetKind, vanilla);
+  const hasNoLocations = getListedAreaLocations(areaName, targetKind, vanilla).length === 0;
   const text =
-    hasNoLocations && !accessibility.hasUndiscoveredEntrances
+    hasNoLocations && !accessibility.hasEntrances
       ? "-"
       : `${accessibility.accessible}/${accessibility.hasUndiscoveredEntrances ? "?" : accessibility.remaining}`;
   return { text, colorClass: accessibility.colorClass };
@@ -413,10 +483,11 @@ export function getAreaCount(areaName: string, targetKind: "sector" | "area"): A
 /**
  * The count of every area on the tracker's row of dungeons and misc areas -
  * what a browser source shows under them. Sent along with the run, since a
- * browser source works out no logic of its own.
+ * browser source works out no logic of its own. Always by the area that leads
+ * to them: Vanilla is for finding your way around the lists, not for viewers.
  */
 export function getTrackedAreaCounts(): Record<string, AreaCount> {
-  return Object.fromEntries(TRACKED_AREAS.map((area) => [area.name, getAreaCount(area.name, "area")]));
+  return Object.fromEntries(TRACKED_AREAS.map((area) => [area.name, getAreaCount(area.name, "area", false)]));
 }
 
 /**

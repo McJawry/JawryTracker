@@ -8,6 +8,7 @@ function runner(run: {
   items?: Record<string, number>;
   placements?: Array<{ id: string; item: string; location: string }>;
   entrances?: Record<string, string>;
+  charts?: Record<string, string>;
   randomStartingItems?: string[];
   dungeonItems?: Record<string, { smallKeys: number; bigKey: boolean; map: boolean; compass: boolean }>;
   config?: string;
@@ -20,6 +21,7 @@ function runner(run: {
       placements: run.placements ?? [],
       entranceMappings: {},
       entranceConnections: run.entrances ?? {},
+      chartMappings: run.charts ?? {},
       randomStartingItems: run.randomStartingItems ?? [],
       requiredBossOverrides: {},
       highlightedSectors: []
@@ -53,6 +55,12 @@ describe("mergeRaceRuns", () => {
     expect(merged.items).toEqual({ Hookshot: 1, "Progressive Sword": 2, "Deku Leaf": 1 });
     expect(merged.sphere.placements.map((placement) => placement.item)).toEqual(["Hookshot", "Deku Leaf"]);
     expect(Object.keys(merged.sphere.entranceConnections)).toHaveLength(2);
+  });
+
+  it("keeps every entrance any runner marked useless, once", () => {
+    const marked = (...uselessEntrances: string[]) => ({ ...runner({}), sphere: JSON.stringify({ uselessEntrances }) });
+    const merged = mergeRaceRuns({ 1: marked("A -> B"), 2: marked("A -> B", "C -> D"), 3: runner({}) });
+    expect(merged.sphere.uselessEntrances).toEqual(["A -> B", "C -> D"]);
   });
 
   it("keeps one placement where both runners recorded the same item", () => {
@@ -211,5 +219,13 @@ describe("mergeRaceRuns", () => {
     expect(merged.sphere.placements).toEqual([]);
     expect(merged.items).toEqual({});
     expect(merged.notes).toBe("");
+  });
+
+  it("combines where the runners' charts lead, with one chart to an island", () => {
+    const merged = mergeRaceRuns({
+      1: runner({ charts: { "Treasure Chart 7": "Pawprint Isle" } }),
+      2: runner({ charts: { "Treasure Chart 7": "Gale Isle", "Treasure Chart 9": "Pawprint Isle", "Treasure Chart 3": "Star Island" } })
+    });
+    expect(merged.sphere.chartMappings).toEqual({ "Treasure Chart 7": "Pawprint Isle", "Treasure Chart 3": "Star Island" });
   });
 });

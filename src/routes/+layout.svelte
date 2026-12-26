@@ -199,6 +199,7 @@
     document.documentElement.style.setProperty("--muted", contrast.muted);
     document.documentElement.style.setProperty("--line", contrast.line);
     document.documentElement.style.setProperty("--stream-backdrop", settings.streamBackdrop);
+    document.documentElement.style.setProperty("--sector-cross-opacity", `${settings.sectorCrossOpacity}%`);
     document.documentElement.style.setProperty("--hint-panel-width", `${settings.hintPanelWidth}px`);
     document.documentElement.style.setProperty("--hint-arrow-position", `${settings.hintArrowPosition}%`);
     if (settings.mapSize) {

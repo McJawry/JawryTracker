@@ -25,6 +25,7 @@ import { inferRelativeUnknownSpheres, type RelativeUnknownResult } from "$lib/lo
 import { buildPathBossLocationIcons, clearHardBossRequirementCache } from "$lib/logic/sphere-boss-icons";
 import {
   getPathBossProgressEntries,
+  getPathChainSourceIds,
   getPathHintCandidates,
   getPathHintSourceIds,
   getPathItemMarks,
@@ -269,8 +270,13 @@ async function computeBoardDerived(
     const mark: PathCandidate["pathItem"] = marks.decided ? "decided" : "undecided";
     const marked = new Set(marks.candidates.map((candidate) => candidate.id));
     const items = linked.map((item) => (marked.has(item.id) ? { ...item, pathItem: mark } : item));
-    if (marks.gating) {
-      gatingPathItemIds.set(entry.hint.lineNumber, [...marked]);
+    if (marks.gating) gatingPathItemIds.set(entry.hint.lineNumber, [...marked]);
+    // Gated, or opened through items none of which come from the area: the
+    // card would otherwise leave out the very items the hint is about, so
+    // they go on it too. A chain that does run through the area already says
+    // which of them it was, by its line.
+    const traced = getPathChainSourceIds(entry.hint, entry.progress, knowledge, calculation, relativeUnknown).length > 0;
+    if (marks.gating || !traced) {
       const shown = new Set(linked.map((item) => item.id));
       marks.candidates.filter((candidate) => !shown.has(candidate.id)).forEach((candidate) => items.unshift({ ...candidate, pathItem: mark }));
     }

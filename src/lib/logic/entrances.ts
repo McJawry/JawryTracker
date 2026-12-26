@@ -14,6 +14,7 @@
  * one reachability is calculated from.
  */
 import { WWRSphereEngine, type EntranceTableEntry, type SphereArea, type SphereWorld } from "$lib/logic";
+import { TRACKED_AREAS } from "$lib/gameData";
 import { data } from "$lib/state/data.svelte";
 import {
   clearDungeonEntranceMapping,
@@ -196,6 +197,13 @@ export function getShuffledEntrances(): TrackerEntrance[] {
   return entrances;
 }
 
+/** Whether dungeon or boss entrances are mixed in with the rest: a boss may then be behind any island, and behind no dungeon at all. */
+export function areDungeonsMixed(): boolean {
+  return getShuffledEntrances().some(
+    (entrance) => (entrance.type === "DUNGEON" || entrance.type === "BOSS") && entrance.poolType === "MIXED"
+  );
+}
+
 let shuffledEntrancesCache: { world: SphereWorld | null; signature: string; entrances: TrackerEntrance[] } | null = null;
 
 /**
@@ -326,6 +334,15 @@ function getLocationAreas(world: SphereWorld): Map<string, string> {
  * though reaching it means leaving Rito Aerie high up.
  */
 export function getLocationRegions(location: string): string[] {
+  return findLocationRegions(location, findEntranceRegions);
+}
+
+/** The heading a location is under with nothing shuffled, found or not. */
+export function getUsualLocationRegions(location: string): string[] {
+  return findLocationRegions(location, findUsualRegions);
+}
+
+function findLocationRegions(location: string, findRegions: (areaName: string) => string[]): string[] {
   const world = data.sphereWorld;
   if (!world?.areas) return [];
   const areaName = getLocationAreas(world).get(normalize(location));
@@ -335,7 +352,7 @@ export function getLocationRegions(location: string): string[] {
   const area = world.areas[normalize(areaName)];
   if (area?.dungeon) return [area.dungeon];
   if (area?.hintRegion) return [area.hintRegion];
-  return findEntranceRegions(areaName);
+  return findRegions(areaName);
 }
 
 /** True while a location has no known way in at all. */
@@ -385,13 +402,20 @@ export function findEntranceRegions(areaName: string): string[] {
   const graph = getLiveInboundAreas(world);
   const cached = graph.regions.get(normalize(areaName));
   if (cached) return cached;
+  const result = walkBackToRegions(world, areaName, graph.inbound);
+  graph.regions.set(normalize(areaName), result);
+  return result;
+}
+
+/** The named regions an area is led into from, walking back along `inbound`. */
+function walkBackToRegions(world: SphereWorld, areaName: string, inbound: Map<string, string[]>): string[] {
   const regions = new Set<string>();
   const visited = new Set<string>([normalize(areaName)]);
   // A copy, always. This used to return the graph's own array, and the walk
   // below shifts off the front of it - so the first lookup emptied the inbound
   // list of every area it visited and every later lookup saw a graph with
   // holes in it. Which answers you got depended on what had been asked before.
-  const step = (into: string) => [...(graph.inbound.get(normalize(into)) ?? [])];
+  const step = (into: string) => [...(inbound.get(normalize(into)) ?? [])];
 
   const pending = step(areaName);
   while (pending.length) {
@@ -418,9 +442,37 @@ export function findEntranceRegions(areaName: string): string[] {
   const dungeons = world.dungeonStarts ?? {};
   const found = [...regions];
   const outside = found.filter((region) => !(normalize(region) in dungeons));
-  const result = outside.length ? outside : found;
-  graph.regions.set(normalize(areaName), result);
-  return result;
+  return outside.length ? outside : found;
+}
+
+const usualRegionsCache = new WeakMap<SphereWorld, { inbound: Map<string, string[]>; regions: Map<string, string[]> }>();
+
+/**
+ * The heading an area is under with nothing shuffled: Windfall's jail under
+ * Windfall, whatever leads to it in this seed. findEntranceRegions answers
+ * where you now go to get there, which is no help in looking up how.
+ */
+function findUsualRegions(areaName: string): string[] {
+  const world = data.sphereWorld;
+  if (!world?.areas) return [];
+  const own = getOwnRegion(world.areas[normalize(areaName)]);
+  if (own) return [own];
+
+  let usual = usualRegionsCache.get(world);
+  if (!usual) {
+    const inbound = new Map<string, string[]>();
+    Object.values(world.areas).forEach((area) => {
+      Object.values(area?.exits ?? {}).forEach((exit) => {
+        const key = normalize(exit.name);
+        inbound.set(key, [...(inbound.get(key) ?? []), area.name]);
+      });
+    });
+    usual = { inbound, regions: new Map() };
+    usualRegionsCache.set(world, usual);
+  }
+  const key = normalize(areaName);
+  if (!usual.regions.has(key)) usual.regions.set(key, walkBackToRegions(world, areaName, usual.inbound));
+  return usual.regions.get(key)!;
 }
 
 /**
@@ -486,45 +538,118 @@ export function getReverseEntranceName(entrance: TrackerEntrance): string {
   return side ? getEntranceName(side.parent, side.connected) : "";
 }
 
-/**
- * Where a given entrance could lead. Upstream lists every target in the
- * matching pool except ones already claimed by another entrance, and except
- * the selected entrance's own return side, which the shuffler forbids.
- */
-export function getTargetEntrances(source: TrackerEntrance): TrackerEntrance[] {
-  const resolved = getResolvedConnections();
-  const sourceEdge = normalize(source.name);
-  const claimed = new Set(
-    [...resolved.claimed].filter(([, byEdge]) => byEdge !== sourceEdge).map(([targetEdge]) => targetEdge)
-  );
-  const reverseName = normalize(getReverseEntranceName(source));
-
+/** Whether the shuffler could have made one entrance come out at another. */
+function canLeadTo(source: TrackerEntrance, target: TrackerEntrance): boolean {
   // Direction only narrows the pool when entrances are coupled. Upstream builds
   // the reverse target pools inside `if (!settings.decouple_entrances)`, "in
   // case users want to connect some in the opposite direction" - so walking out
   // of a coupled place asks where you came out and the answers are exteriors.
   // Decoupled, every door is an entrance in its own right and any of them can
   // be the one you stepped out of, so both directions belong in the one pool.
-  const decoupled = Boolean(data.sphereOptions?.decouple_entrances);
+  if (!data.sphereOptions?.decouple_entrances && target.isReverse !== source.isReverse) return false;
+  if (target.poolType !== source.poolType) return false;
+  // The shuffler forbids joining an entrance to its own way back, coupled or
+  // not - upstream skips it without asking about decoupling.
+  return normalize(target.name) !== normalize(getReverseEntranceName(source));
+}
 
+/**
+ * Where a given entrance could lead. Upstream lists every target in the
+ * matching pool except ones already claimed by another entrance, and except
+ * the selected entrance's own return side, which the shuffler forbids.
+ */
+export function getTargetEntrances(source: TrackerEntrance): TrackerEntrance[] {
+  const { claimed } = getResolvedConnections();
+  const sourceEdge = normalize(source.name);
   return getShuffledEntrances()
-    .filter((target) => {
-      if (!decoupled && target.isReverse !== source.isReverse) return false;
-      if (target.poolType !== source.poolType) return false;
-      if (claimed.has(normalize(target.name))) return false;
-      // The shuffler forbids joining an entrance to its own way back, coupled
-      // or not - upstream skips it without asking about decoupling.
-      if (reverseName && normalize(target.name) === reverseName) return false;
-      return true;
-    })
+    .filter((target) => canLeadTo(source, target) && !isSpareExit(target, source))
+    .filter((target) => (claimed.get(normalize(target.name)) ?? [sourceEdge]).includes(sourceEdge))
     .sort(compareByPoolOrder);
+}
+
+/**
+ * The same question asked at the other end: which entrances could lead to an
+ * exit. Ones already known to lead somewhere else are out, as claimed exits
+ * are above; the one recorded as leading here stays, to be seen among them.
+ * With two leading here, that's the one asked about (`recorded`).
+ */
+export function getSourceEntrances(exit: TrackerEntrance, recorded: TrackerEntrance | null = null): TrackerEntrance[] {
+  const { claimed } = getResolvedConnections();
+  const current = recorded ? [normalize(recorded.name)] : (claimed.get(normalize(exit.name)) ?? []);
+  return getShuffledEntrances()
+    .filter((source) => canLeadTo(source, exit) && (!isEntranceConnected(source) || current.includes(normalize(source.name))))
+    .sort(compareByPoolOrder);
+}
+
+/**
+ * Ice Ring Isle's two ways out come out at the same spot, the only two that do.
+ * The randomizer can't tell them apart there, so whichever entrance got the
+ * second is sent to wherever the first one leads instead
+ * (WriteEntrances.cpp). One exit in a decoupled seed therefore has two
+ * entrances leading to it, and one of these two is never come out of.
+ */
+const ICE_RING_WAYS_OUT = ["Ice Ring Interior -> Ice Ring Isle", "Ice Ring Inner Cave -> Ice Ring Isle"];
+
+/** Whether an entrance or exit is among those the seed's one duplicate can be made of. */
+function canBeDuplicate(door: TrackerEntrance): boolean {
+  if (!data.sphereOptions?.decouple_entrances) return false;
+  const waysOut = getShuffledEntrances().filter(({ name }) => ICE_RING_WAYS_OUT.includes(name));
+  return waysOut.length === ICE_RING_WAYS_OUT.length && waysOut.every(({ poolType }) => poolType === door.poolType);
+}
+
+/** Whether two entrances are recorded as leading to one exit, not counting one that is being recorded again. */
+function isDuplicateRecorded(except: TrackerEntrance | null = null): boolean {
+  const skipped = except ? normalize(except.name) : "";
+  return [...getResolvedConnections().claimed.values()].some(
+    (sources) => sources.filter((source) => source !== skipped).length > 1
+  );
+}
+
+/**
+ * The exits something else already leads to, for the one entrance that comes
+ * out at one of them. There's a single duplicate in a seed, so with it recorded
+ * there are none to offer. An entrance's own way back is among them: the
+ * shuffler never put it there, so nothing kept it from being the exit shared.
+ */
+export function getDuplicateTargets(source: TrackerEntrance): TrackerExit[] {
+  if (!canBeDuplicate(source) || isDuplicateRecorded(source)) return [];
+  return getExits()
+    .filter(({ exit, source: other }) => other && other.name !== source.name && exit.poolType === source.poolType)
+    .sort((first, second) => compareByPoolOrder(first.exit, second.exit));
+}
+
+/** Whether an entrance that isn't explored could still come out at any of these exits, as the one duplicate included. */
+export function canStillLeadToAny(source: TrackerEntrance, exits: TrackerEntrance[]): boolean {
+  const { claimed } = getResolvedConnections();
+  const isClaimed = (exit: TrackerEntrance) => claimed.has(normalize(exit.name));
+  if (exits.some((exit) => canLeadTo(source, exit) && !isClaimed(exit) && !isSpareExit(exit))) return true;
+  if (!canBeDuplicate(source) || isDuplicateRecorded()) return false;
+  return exits.some((exit) => exit.poolType === source.poolType && isClaimed(exit));
+}
+
+/** The same at the other end: the entrances that could be the second one leading to an exit. */
+export function getDuplicateSources(exit: TrackerEntrance): TrackerEntrance[] {
+  if (!canBeDuplicate(exit) || isDuplicateRecorded()) return [];
+  if (!getResolvedConnections().claimed.has(normalize(exit.name))) return [];
+  return getShuffledEntrances()
+    .filter((source) => source.poolType === exit.poolType && !isEntranceConnected(source))
+    .sort(compareByPoolOrder);
+}
+
+/** With the duplicate found, the Ice Ring Isle exit that nothing is left to lead to. */
+function isSpareExit(exit: TrackerEntrance, recordingAgain: TrackerEntrance | null = null): boolean {
+  if (!ICE_RING_WAYS_OUT.includes(exit.name) || !canBeDuplicate(exit) || !isDuplicateRecorded(recordingAgain)) return false;
+  const { claimed } = getResolvedConnections();
+  const open = ICE_RING_WAYS_OUT.filter((name) => !claimed.has(normalize(name)));
+  return open[open.length - 1] === exit.name;
 }
 
 interface ResolvedConnections {
   /** Edge -> the area you come out in, for every entrance now determined. */
   destinations: Map<string, string>;
-  /** Edges already spoken for, so they are not offered as targets again. */
-  claimed: Map<string, string>;
+  /** Edges already spoken for, so they are not offered as targets again, and
+   *  what leads to each: one entrance, or two at the seed's one duplicate. */
+  claimed: Map<string, string[]>;
 }
 
 let resolvedCache: { world: SphereWorld | null; options: unknown; connections: string; value: ResolvedConnections } | null = null;
@@ -551,7 +676,11 @@ function getResolvedConnections(): ResolvedConnections {
   }
 
   const destinations = new Map<string, string>();
-  const claimed = new Map<string, string>();
+  const claimed = new Map<string, string[]>();
+  const claim = (exitEdge: string, sourceEdge: string) => {
+    const sources = claimed.get(exitEdge) ?? [];
+    if (!sources.includes(sourceEdge)) claimed.set(exitEdge, [...sources, sourceEdge]);
+  };
   const coupled = !data.sphereOptions?.decouple_entrances;
   const byEdge = world?.shuffleEntranceByEdge;
 
@@ -571,7 +700,7 @@ function getResolvedConnections(): ResolvedConnections {
     // entrance in its own right rather than the far end of a known pairing.
     if (!coupled) {
       destinations.set(normalize(sourceName), target.side.connected);
-      claimed.set(normalize(targetName), normalize(sourceName));
+      claim(normalize(targetName), normalize(sourceName));
       return;
     }
 
@@ -588,7 +717,7 @@ function getResolvedConnections(): ResolvedConnections {
 
     const sourceEdge = normalize(getEntranceName(source.entry.forward.parent, source.entry.forward.connected));
     destinations.set(sourceEdge, target.entry.forward.connected);
-    claimed.set(normalize(getEntranceName(target.entry.forward.parent, target.entry.forward.connected)), sourceEdge);
+    claimed.set(normalize(getEntranceName(target.entry.forward.parent, target.entry.forward.connected)), [sourceEdge]);
 
     // Coupling settles exactly one more thing: coming back out of the place you
     // just walked into returns you to the door you used. It says nothing about
@@ -604,7 +733,7 @@ function getResolvedConnections(): ResolvedConnections {
       const targetReturn = normalize(getEntranceName(target.entry.reverse.parent, target.entry.reverse.connected));
       destinations.set(targetReturn, source.entry.forward.parent);
       if (source.entry.reverse) {
-        claimed.set(normalize(getEntranceName(source.entry.reverse.parent, source.entry.reverse.connected)), targetReturn);
+        claimed.set(normalize(getEntranceName(source.entry.reverse.parent, source.entry.reverse.connected)), [targetReturn]);
       }
     }
   });
@@ -621,6 +750,23 @@ export function getEntranceDestinationForEdge(edgeName: string): string {
 
 export function getEntranceConnection(entrance: TrackerEntrance): string {
   return getResolvedConnections().destinations.get(normalize(entrance.name)) ?? "";
+}
+
+/**
+ * The exit each recorded entrance comes out of, by the entrance's name. Coupled,
+ * the ways back are among them, which getExits leaves out.
+ */
+export function getRecordedExits(): Map<string, TrackerEntrance> {
+  const byEdge = new Map(getShuffledEntrances().map((entrance) => [normalize(entrance.name), entrance]));
+  const exits = new Map<string, TrackerEntrance>();
+  getResolvedConnections().claimed.forEach((sources, edge) => {
+    const exit = byEdge.get(edge);
+    sources.forEach((source) => {
+      const entrance = byEdge.get(source);
+      if (entrance && exit) exits.set(entrance.name, exit);
+    });
+  });
+  return exits;
 }
 
 /** True when this entrance was recorded directly rather than worked out. */
@@ -649,6 +795,87 @@ export function connectEntrance(source: TrackerEntrance, target: TrackerEntrance
 
 export function disconnectEntrance(source: TrackerEntrance): void {
   delete sphere.entranceConnections[source.name];
+  saveSphereState();
+}
+
+/**
+ * Record which entrance leads to an exit, in place of any recorded before - or
+ * of the one given, where two lead there.
+ */
+export function connectExit(exit: TrackerEntrance, source: TrackerEntrance, replaced: TrackerEntrance | null = null): void {
+  forgetWaysTo(exit, replaced);
+  connectEntrance(source, exit);
+}
+
+/** Forget which entrance leads to an exit, or that the one given does. */
+export function disconnectExit(exit: TrackerEntrance, only: TrackerEntrance | null = null): void {
+  forgetWaysTo(exit, only);
+  saveSphereState();
+}
+
+/** Coupled, the path may have been recorded walking back out of the exit instead. */
+function forgetWaysTo(exit: TrackerEntrance, only: TrackerEntrance | null): void {
+  const edge = normalize(exit.name);
+  const wayBack = data.sphereOptions?.decouple_entrances ? "" : getOppositeEdge(edge);
+  Object.entries(sphere.entranceConnections).forEach(([source, target]) => {
+    // Only decoupled can there be another to leave alone.
+    if (only && !wayBack && normalize(source) !== normalize(only.name)) return;
+    if (normalize(target) === edge || (wayBack && normalize(source) === wayBack)) delete sphere.entranceConnections[source];
+  });
+}
+
+/** The other side of a two-way entrance, both given as normalized edges. */
+function getOppositeEdge(edge: string): string {
+  const entry = data.sphereWorld?.shuffleEntranceByEdge?.[edge]?.entry;
+  if (!entry?.reverse) return "";
+  const forward = normalize(getEntranceName(entry.forward.parent, entry.forward.connected));
+  const reverse = normalize(getEntranceName(entry.reverse.parent, entry.reverse.connected));
+  return edge === forward ? reverse : forward;
+}
+
+/**
+ * The other end of the passage an entrance is one end of, when entrances are
+ * coupled: the way back from wherever it came out. While that is unrecorded it
+ * is the entrance's own way back - unless that one is recorded, which makes it
+ * an end of some other passage.
+ */
+export function getCoupledEdge(edge: string): string {
+  if (data.sphereOptions?.decouple_entrances) return "";
+  const { destinations, claimed } = getResolvedConnections();
+  if (!destinations.has(edge)) {
+    const back = getOppositeEdge(edge);
+    return destinations.has(back) ? "" : back;
+  }
+  const arrival = [...claimed].find(([, sources]) => sources.includes(edge))?.[0];
+  return arrival ? getOppositeEdge(arrival) : "";
+}
+
+/** Whether a mark in sphere.uselessEntrances covers this entrance: its own, or its other end's. */
+function getUselessMarkTest(entrance: TrackerEntrance): (marked: string) => boolean {
+  const edge = normalize(entrance.name);
+  const coupled = getCoupledEdge(edge);
+  return (marked) => {
+    const key = normalize(marked);
+    return key === edge || (coupled !== "" && key === coupled);
+  };
+}
+
+/**
+ * Crossed out as not worth going through. Coupled entrances are crossed out
+ * from either end; decoupled, each side is an entrance of its own and only the
+ * one marked is.
+ */
+export function isEntranceUseless(entrance: TrackerEntrance): boolean {
+  return sphere.uselessEntrances.length > 0 && sphere.uselessEntrances.some(getUselessMarkTest(entrance));
+}
+
+/** This entrance alone. setPathUseless (useless-chains.ts) takes what leads to it along. */
+export function setEntranceUseless(entrance: TrackerEntrance, useless: boolean): void {
+  if (isEntranceUseless(entrance) === useless) return;
+  const covers = getUselessMarkTest(entrance);
+  sphere.uselessEntrances = useless
+    ? [...sphere.uselessEntrances, entrance.name]
+    : sphere.uselessEntrances.filter((marked) => !covers(marked));
   saveSphereState();
 }
 
@@ -739,6 +966,60 @@ export function getEntrancesForArea(areaName: string): TrackerEntrance[] {
   );
 }
 
+/** A cell on the tracker, as opening its list asks for it. */
+export interface AreaCell {
+  areaName: string;
+  targetKind: "sector" | "area";
+}
+
+/** The cell with an area heading's list: on the row under the map, or a sector. */
+function getRegionCell(region: string): AreaCell | null {
+  const wanted = normalize(region);
+  // The row first: "Forsaken Fortress" is the fortress there, and the sector of
+  // that name answers to "Forsaken Fortress Sector".
+  const tracked = TRACKED_AREAS.find((area) => [area.name, ...area.matchNames].some((name) => normalize(name) === wanted));
+  if (tracked) return { areaName: tracked.name, targetKind: "area" };
+  const sector = data.sectors.find((name) => normalize(getSectorAreaName(name)) === wanted);
+  return sector ? { areaName: sector, targetKind: "sector" } : null;
+}
+
+/** The cell whose entrance list an entrance is in. */
+export function getEntranceListCell(entrance: TrackerEntrance): AreaCell | null {
+  return getFirstCell(findEntranceRegions(entrance.parent));
+}
+
+/** The cell whose exit list an exit is in. */
+export function getExitListCell(exit: TrackerEntrance): AreaCell | null {
+  return getFirstCell(findUsualRegions(exit.connected));
+}
+
+function getFirstCell(regions: string[]): AreaCell | null {
+  return regions.map(getRegionCell).find((cell) => cell !== null) ?? null;
+}
+
+/**
+ * Whose list to carry on from after walking through a recorded entrance.
+ *
+ * An island or a dungeon has a list of its own. A house or a cave is listed
+ * under whatever leads into it, which now includes the entrance just used: its
+ * doors have turned up in the list the entrance is in. So with that list open
+ * (`openCell`) there is nowhere to go, and the answer is null.
+ */
+export function getExitAreaCell(entrance: TrackerEntrance, openCell: AreaCell | null = null): AreaCell | null {
+  const destination = getEntranceConnection(entrance);
+  if (!destination) return null;
+  const regions = findEntranceRegions(destination);
+  const isOpen = (cell: AreaCell | null) =>
+    Boolean(cell && openCell) && cell!.targetKind === openCell!.targetKind && normalize(cell!.areaName) === normalize(openCell!.areaName);
+  if (regions.some((region) => isOpen(getRegionCell(region)))) return null;
+
+  // Somewhere already reached another way too is in several lists. The one the
+  // entrance is in is where you just were.
+  const near = findEntranceRegions(entrance.parent).map(normalize);
+  const nearest = regions.find((region) => near.includes(normalize(region))) ?? regions[0];
+  return nearest ? getRegionCell(nearest) : null;
+}
+
 /**
  * Every entrance in one list, in world order - upstream's "View All
  * Entrances". Deliberately not the area lists concatenated: an entrance
@@ -747,6 +1028,56 @@ export function getEntrancesForArea(areaName: string): TrackerEntrance[] {
  */
 export function getAllListedEntrances(): TrackerEntrance[] {
   return getShuffledEntrances().filter(isListedEntrance);
+}
+
+/** Somewhere a shuffled entrance can come out, and the one recorded as doing so. */
+export interface TrackerExit {
+  exit: TrackerEntrance;
+  source: TrackerEntrance | null;
+}
+
+/**
+ * The entrance lists read the other way round: every exit, or one area's, with
+ * what leads to it.
+ *
+ * An exit is under the area it is normally in, found or not, so it can be
+ * looked up without knowing the answer. Coupled, the ways back out are left
+ * out: each is the same passage as a way in, which is listed. The one two
+ * entrances lead to is there once for each.
+ */
+export function getExits(areaName?: string): TrackerExit[] {
+  const entrances = getShuffledEntrances();
+  const byEdge = new Map(entrances.map((entrance) => [normalize(entrance.name), entrance]));
+  const { claimed } = getResolvedConnections();
+  const decoupled = Boolean(data.sphereOptions?.decouple_entrances);
+  const wanted = areaName === undefined ? null : normalize(areaName);
+
+  return entrances
+    .filter((exit) => decoupled || !exit.isReverse)
+    .filter((exit) => wanted === null || findUsualRegions(exit.connected).some((region) => normalize(region) === wanted))
+    .filter((exit) => !isSpareExit(exit))
+    .flatMap((exit): TrackerExit[] => {
+      const sources = (claimed.get(normalize(exit.name)) ?? []).flatMap((edge) => byEdge.get(edge) ?? []);
+      return sources.length ? sources.map((source) => ({ exit, source })) : [{ exit, source: null }];
+    });
+}
+
+/**
+ * A door's name where either side of it can turn up in one list: the room for
+ * the way in, and the room's Exit for the way out, as boss arenas have it. A
+ * room with several doors says which one it is.
+ */
+export function getDoorSideLabel(door: TrackerEntrance): string {
+  const room = (side: TrackerEntrance) => (side.isReverse ? side.parent : side.connected);
+  const name = door.isReverse ? `${door.parent} Exit` : door.connected;
+  const shared = getShuffledEntrances().some(
+    (other) => other.name !== door.name && other.isReverse === door.isReverse && room(other) === room(door)
+  );
+  return shared ? `${name} (${door.isReverse ? door.connected : door.parent})` : name;
+}
+
+export function getExitListLabel({ exit, source }: TrackerExit): string {
+  return `${getDoorSideLabel(exit)} <- ${source ? getDoorSideLabel(source) : "?"}`;
 }
 
 /** Whether this seed shuffles entrances at all. */

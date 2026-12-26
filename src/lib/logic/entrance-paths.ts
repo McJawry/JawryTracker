@@ -7,17 +7,24 @@
 // The part that surprises people is that the route shown is not "the door you
 // would physically use". Every island works out its own route to every room,
 // measured in *shuffled* entrances - ordinary doors within a layer are free -
-// and each route carries how much of it can currently be walked. The route
-// displayed is then the most logical one, then the one starting in the area
-// whose list you are reading, and only then the shortest. That is why two
-// chests in one dungeon can name different doors: the shorter route to one of
-// them passes through a leg you cannot presently take.
+// and each route carries how much of it can currently be walked. The best is
+// then the most logical one, then the one starting in the area whose list you
+// are reading, and only then the shortest. That is why two chests in one
+// dungeon can name different doors: the shorter route to one of them passes
+// through a leg you cannot presently take.
+//
+// Two departures from upstream. A check listed under several islands shows each
+// list its own route, since the best one can start across the sea from the
+// island you are reading about - see routeFor. And a route through Hyrule
+// starts with the way into Hyrule, which nobody can sail to - see
+// findWayIntoHyrule.
 import { WWRSphereEngine } from "$lib/logic";
 import type { SphereWorld } from "$lib/logic";
 import { BOSS_LOCATIONS, DUNGEON_REQUIRED_BOSSES, REQUIRED_BOSS_OPTION_KEYS } from "$lib/gameData";
-import { getMarkedSectors, sectorKey, vanillaBossSectors } from "$lib/logic/boss-markers";
+import { getBossHints, getMarkedSectors, sectorKey, vanillaBossSectors, type BossHints } from "$lib/logic/boss-markers";
 import { isLocationMarked } from "$lib/logic/locations";
 import {
+  areDungeonsMixed,
   getEntranceDestinationForEdge,
   getEntranceName,
   getEntrancesForArea,
@@ -98,6 +105,8 @@ interface WalkStep {
   targetKey: string;
   /** Whether the door itself can be opened with what is held. */
   open: boolean;
+  /** Whether it comes out in Hyrule, where no walk from an island carries on. */
+  intoHyrule: boolean;
 }
 
 interface WalkContext {
@@ -135,7 +144,8 @@ function buildWalkContext(): WalkContext {
           shuffled: isShuffled,
           target: blocked ? undefined : target,
           targetKey: blocked ? "" : normalize(target!.name),
-          open: traversable.has(edgeKey)
+          open: traversable.has(edgeKey),
+          intoHyrule: target?.hintRegion === "Hyrule"
         };
       })
     );
@@ -263,6 +273,56 @@ function pathRegions(context: WalkContext): string[] {
   return [...regions];
 }
 
+/**
+ * The best way into Hyrule: an entrance found to come out there, or the Tower
+ * of the Gods with every shard. That last one isn't shuffled but is named all
+ * the same, or a route would begin in a place it never says how to get to.
+ *
+ * Walks from Hyrule itself are left out: they are what this goes in front of.
+ */
+function findWayIntoHyrule(context: WalkContext, byRegion: Map<string, Map<string, EntrancePath>>): EntrancePath {
+  let best = EMPTY_PATH;
+  const consider = (areaKey: string, path: EntrancePath) =>
+    (context.steps.get(areaKey) ?? []).forEach((step) => {
+      if (!step.intoHyrule) return;
+      const shut = !step.shuffled && !step.open;
+      const way: EntrancePath = {
+        list: [...path.list, step.edge],
+        logicality:
+          path.logicality === Logicality.Full
+            ? shut ? Logicality.Partial : Logicality.Full
+            : Logicality.None,
+        startRegion: path.list.length ? path.startRegion : regionOf(context.areas[areaKey])
+      };
+      if (isBetterThan(way, best)) best = way;
+    });
+
+  // Any island can be sailed to, whether or not it has a shuffled entrance.
+  Object.values(context.areas)
+    .filter(isIslandArea)
+    .forEach((island) => consider(normalize(island.name), { ...EMPTY_PATH, logicality: Logicality.Full }));
+  byRegion.forEach((paths, region) => {
+    if (region !== "Hyrule") paths.forEach((path, areaKey) => consider(areaKey, path));
+  });
+  return best;
+}
+
+/** Routes from a place, with the way to that place put in front of each. */
+function startFrom(way: EntrancePath, paths: Map<string, EntrancePath>): Map<string, EntrancePath> {
+  return new Map(
+    [...paths].map(([areaKey, path]) => {
+      // As in the walk itself: a door past a doubtful stretch can't be relied on.
+      const logicality =
+        way.logicality === Logicality.Full
+          ? path.logicality
+          : path.list.length
+            ? Logicality.None
+            : way.logicality;
+      return [areaKey, { list: [...way.list, ...path.list], logicality, startRegion: way.startRegion }];
+    })
+  );
+}
+
 interface PathCache {
   world: unknown;
   gear: unknown;
@@ -313,6 +373,8 @@ function pathCache(): PathCache {
   pathRegions(context).forEach((region) =>
     byRegion.set(region, findEntrancePaths(areaForRegion(region), context))
   );
+  const pastHyrule = byRegion.get("Hyrule");
+  if (pastHyrule) byRegion.set("Hyrule", startFrom(findWayIntoHyrule(context, byRegion), pastHyrule));
 
   // One pass over the world instead of a scan per location asked about.
   const areasByLocation = new Map<string, string[]>();
@@ -334,35 +396,66 @@ export function clearEntrancePathCache(): void {
   cache = null;
 }
 
-function bestPathTo(areaName: string, currentArea: string, byRegion = pathCache().byRegion): EntrancePath {
+/** The doors to walk through, as a list shows them. */
+export interface EntranceRoute {
+  steps: string[];
+  /** Another route that can be walked now, while the one in `steps` can't. */
+  open: string[];
+}
+
+/** tracker_label.cpp's rule: the best route to any of these areas, from any of these regions. */
+function bestPathTo(
+  areaNames: string[],
+  currentArea: string,
+  regions: Iterable<Map<string, EntrancePath>>
+): EntrancePath {
   let best = EMPTY_PATH;
-  byRegion.forEach((paths) => {
-    const candidate = paths.get(normalize(areaName));
-    if (candidate && isBetterThan(candidate, best, currentArea)) best = candidate;
-  });
+  for (const paths of regions) {
+    areaNames.forEach((areaName) => {
+      const candidate = paths.get(normalize(areaName));
+      if (candidate && isBetterThan(candidate, best, currentArea)) best = candidate;
+    });
+  }
   return best;
 }
 
 /**
- * tracker_label.cpp's rule for a location: the best route to it across every
- * region, then improved by any better route to an area it can be reached from.
+ * The route to show in the list of `listArea`: its own if it has one, however
+ * far along it can be walked, and otherwise the best from anywhere. An own
+ * route that is blocked would leave a check looking reachable from here when
+ * it is only reachable from elsewhere, so the open one comes along with it.
  */
-export function getLocationEntrancePath(location: string, currentArea = ""): string[] {
-  if (!data.sphereWorld) return [];
-  const { byRegion, areasByLocation } = pathCache();
+function routeFor(areaNames: string[], listArea: string): EntranceRoute {
+  const { byRegion } = pathCache();
+  const best = bestPathTo(areaNames, listArea, byRegion.values());
+  const listed = byRegion.get(listArea);
+  const own = listed ? bestPathTo(areaNames, listArea, [listed]) : EMPTY_PATH;
+  // No shuffled door to name from here.
+  if (!own.list.length) return { steps: best.list, open: [] };
 
-  let best = EMPTY_PATH;
-  (areasByLocation.get(normalize(location)) ?? []).forEach((areaName) => {
-    const candidate = bestPathTo(areaName, currentArea, byRegion);
-    if (isBetterThan(candidate, best, currentArea)) best = candidate;
-  });
-  return best.list;
+  const blocked = own.logicality !== Logicality.Full && best.logicality === Logicality.Full;
+  return { steps: own.list, open: blocked ? best.list : [] };
+}
+
+/** The route to a location, as the list of `listArea` shows it. */
+export function getLocationEntrancePath(location: string, listArea = ""): EntranceRoute {
+  if (!data.sphereWorld) return { steps: [], open: [] };
+  return routeFor(pathCache().areasByLocation.get(normalize(location)) ?? [], listArea);
 }
 
 /** The same question for a door: the route to the area the door stands in. */
-export function getEntranceSourcePath(entranceName: string, currentArea = ""): string[] {
+export function getEntranceSourcePath(entranceName: string, listArea = ""): EntranceRoute {
+  return routeFor([entranceName.split(" -> ")[0] ?? ""], listArea);
+}
+
+/**
+ * The way to a door standing somewhere other than the list being read, as in
+ * the exits view, which names the door that leads to each exit. That has no
+ * route of the list's own to show, so it is always the best one.
+ */
+export function getEntrancePathFromAnywhere(entranceName: string, currentArea = ""): string[] {
   const parent = entranceName.split(" -> ")[0] ?? "";
-  return bestPathTo(parent, currentArea).list;
+  return bestPathTo([parent], currentArea, pathCache().byRegion.values()).list;
 }
 
 /**
@@ -425,24 +518,36 @@ function bossArenaAreas(): Set<string> {
   );
 }
 
+/** Every boss arena found behind a sector, nearest first. */
+export function getArenasBehindSector(sector: string): string[] {
+  const world = data.sphereWorld;
+  if (!world || !sector) return [];
+  const arenas = bossArenaAreas();
+  const found = [...walkBehindSector(sector).keys()].filter((key) => arenas.has(key)).map((key) => world.areas[key]?.name ?? "");
+  return (found.length ? found : [vanillaBossOnSector(sector)]).filter(Boolean);
+}
+
 /**
- * The boss arena found behind a sector, if one has been.
+ * The boss arena a mark on this sector is about, if it has been found.
  *
  * A mark on a sector says a required boss is behind a door there, so the mark
  * is answered when a boss arena turns up behind one - not when a dungeon does.
  * Those are the same event only while bosses sit in their own dungeons; mix
  * boss entrances into the pool and the dungeon found on a sector says nothing
  * about where its boss went.
+ *
+ * Mixed like that, a boss the seed never asks for can be behind the same sector
+ * as the one it does. So one the path hints name comes first, and any other
+ * doesn't answer the mark while they rule it out, or could still name another.
  */
 export function getBossBehindSector(sector: string): string {
-  const world = data.sphereWorld;
-  if (!world || !sector) return "";
-  const arenas = bossArenaAreas();
-
-  for (const areaKey of walkBehindSector(sector).keys()) {
-    if (arenas.has(areaKey)) return world.areas[areaKey]?.name ?? "";
-  }
-  return vanillaBossOnSector(sector);
+  const arenas = getArenasBehindSector(sector);
+  if (!arenas.length) return "";
+  const { named, hinted, waiting } = getBossHints();
+  const known = named.length ? named : hinted;
+  const answer = arenas.find((arena) => known.includes(bossNameForArena(arena)));
+  if (answer) return answer;
+  return areDungeonsMixed() && (named.length || waiting) ? "" : arenas[0];
 }
 
 let markerIslandCache: { world: unknown; entrances: TrackerEntrance[]; islands: Set<string> } | null = null;
@@ -626,20 +731,21 @@ function bossNameForArena(arena: string): string {
  * no boss.
  *
  * A mark is the player recording that a required boss is behind a door here,
- * so once the door is walked the boss it leads to is a required one. Until
- * then the mark says only that one of the six is behind it, which is what
- * `unresolved` counts.
+ * so once the door is walked the boss it leads to is a required one, unless the
+ * path hints say otherwise (getBossBehindSector). Until then the mark says only
+ * that one of the six is behind it, which is what `unresolved` counts.
  */
 export function getMarkedRequiredBosses(): { bosses: string[]; unresolved: number } {
   // One walk per mark is a few milliseconds, and this is asked on every
   // reachability miss - so it is held against the same walk context the paths
   // are, which is rebuilt exactly when something that could move a boss
-  // changes. The marks themselves are not in that signature, so they are
-  // compared here.
+  // changes. The marks themselves are not in that signature, nor is what the
+  // hints say of the bosses, so they are compared here.
   const context = pathCache();
   const sectors = getMarkedSectors();
   const marks = sectors.join("|");
-  if (markedBossCache && markedBossCache.context === context && markedBossCache.marks === marks) {
+  const bossHints = getBossHints();
+  if (markedBossCache?.context === context && markedBossCache.marks === marks && markedBossCache.bossHints === bossHints) {
     return markedBossCache.value;
   }
 
@@ -652,11 +758,16 @@ export function getMarkedRequiredBosses(): { bosses: string[]; unresolved: numbe
   });
 
   const value = { bosses: [...bosses], unresolved };
-  markedBossCache = { context, marks, value };
+  markedBossCache = { context, marks, bossHints, value };
   return value;
 }
 
-let markedBossCache: { context: PathCache; marks: string; value: { bosses: string[]; unresolved: number } } | null = null;
+let markedBossCache: {
+  context: PathCache;
+  marks: string;
+  bossHints: BossHints;
+  value: { bosses: string[]; unresolved: number };
+} | null = null;
 
 /**
  * Which bosses the seed makes you beat, as the logic's <Boss>_Required
@@ -665,7 +776,8 @@ let markedBossCache: { context: PathCache; marks: string; value: { bosses: strin
  * Race Mode picks a few dungeons and only their bosses have to fall, but a
  * config generated for a race does not say which (that is the thing being
  * raced for), so the tracker loads with all six required and would hold out
- * for bosses this seed never asks about. The sector marks hold what the hints
+ * for bosses this seed never asks about. Path hints naming every one of them
+ * are the answer by themselves. Otherwise the sector marks hold what the hints
  * said - put there by the player, or by the hints themselves where bosses stay
  * home (boss-markers.ts) - so they are the answer - but only
  * once they are a complete answer. A mark whose boss has not been found yet,
@@ -679,6 +791,8 @@ export function getRequiredBossOptions(): Record<string, boolean> {
   // A config that does list them has already been applied at load, and it
   // knows better than anything inferred from marks.
   if (data.requiredBosses.size) return {};
+  const { named } = getBossHints();
+  if (named.length) return toRequiredBossOptions(named);
 
   // Asked before the marks are walked: fewer marks than the seed requires
   // dungeons already means some required boss is unnamed, whoever they are.
@@ -688,10 +802,11 @@ export function getRequiredBossOptions(): Record<string, boolean> {
   const { bosses, unresolved } = getMarkedRequiredBosses();
   if (unresolved || bosses.length < required) return {};
 
-  const marked = new Set(bosses.map(normalize));
-  return Object.fromEntries(
-    Object.entries(REQUIRED_BOSS_OPTION_KEYS).map(([boss, optionKey]) => [optionKey, marked.has(normalize(boss))])
-  );
+  return toRequiredBossOptions(bosses);
+}
+
+function toRequiredBossOptions(bosses: string[]): Record<string, boolean> {
+  return Object.fromEntries(Object.entries(REQUIRED_BOSS_OPTION_KEYS).map(([boss, optionKey]) => [optionKey, bosses.includes(boss)]));
 }
 
 /**

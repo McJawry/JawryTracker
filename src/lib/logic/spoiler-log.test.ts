@@ -116,6 +116,10 @@ describe("parseSpoilerLog", () => {
     ]);
   });
 
+  it("reads which island each chart leads to", () => {
+    expect(log.charts).toEqual([{ chart: "Triforce Chart 1", island: "Greatfish Isle" }]);
+  });
+
   it("reads every hint, in order, without who gave it", () => {
     expect(log.hints).toHaveLength(8);
     expect(log.hints[2]).toBe("Outset Island is on the path to Helmaroc King. (Progressive Bow at Outset Island - Under Link's House)");

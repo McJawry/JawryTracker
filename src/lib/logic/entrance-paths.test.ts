@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { WWRSphereEngine } from "$lib/logic";
 
 /**
@@ -77,7 +77,11 @@ vi.mock("$lib/logic/locations", () => ({
   isLocationMarked: (location: string) => checkedLocations.has(location)
 }));
 
+/** Whether dungeon and boss doors are shuffled in with the rest. */
+let mixed = false;
+
 vi.mock("$lib/logic/entrances", () => ({
+  areDungeonsMixed: () => mixed,
   getEntranceName: (parent: string, connected: string) => `${parent} -> ${connected}`,
   getEntranceDestinationForEdge: (edge: string) => connections[edge] ?? "",
   getShuffledEntrances: () => Object.keys(connections).map((name) => ({ name, parent: name.split(" -> ")[0] })),
@@ -110,7 +114,14 @@ vi.mock("$lib/state/sphere.svelte", () => ({
 }));
 
 // Only marks made by hand here; boss-markers.test.ts has the hints' own.
-vi.mock("$lib/state/hints.svelte", () => ({ hints: [], hintsRevision: { value: 0 } }));
+const notes = vi.hoisted(() => ({ hints: [] as unknown[], hintsRevision: { value: 0 } }));
+vi.mock("$lib/state/hints.svelte", () => notes);
+
+/** The path hints written down so far, by the boss each names. */
+function hintBosses(...bosses: string[]) {
+  notes.hints.splice(0, notes.hints.length, ...bosses.map((name) => ({ type: "path", left: { name: "Outset Island" }, right: { name } })));
+  notes.hintsRevision.value += 1;
+}
 
 /** What each sector's entrance list shows, and which sectors are marked. */
 let sectorDoors: Record<string, string[]> = {};
@@ -130,12 +141,14 @@ const bossEntries = ["Jalhalla", "Molgera", "Gohma"].map((boss) => ({
 
 const {
   canOpenSectorDoor,
+  getArenasBehindSector,
   getDefeatedBossEvents,
   getMarkedRequiredBosses,
   getRequiredBossOptions,
   clearEntrancePathCache,
   findEntrancePaths,
   getBossBehindSector,
+  getEntrancePathFromAnywhere,
   getEntranceSourcePath,
   getLocationEntrancePath,
   getRequiredBossDoors,
@@ -302,9 +315,9 @@ describe("getLocationEntrancePath", () => {
   it("shows two checks in one dungeon their own best door", () => {
     setupEarthTemple();
     // Fully walkable from the fairy fountain side; only partly from Windfall.
-    expect(getLocationEntrancePath("Earth Temple - Boss Door Chest")).toEqual([FAIRY_DOOR]);
+    expect(getLocationEntrancePath("Earth Temple - Boss Door Chest").steps).toEqual([FAIRY_DOOR]);
     // Unreachable from the fairy side at all, so Windfall is the only answer.
-    expect(getLocationEntrancePath("Earth Temple - Second Chest")).toEqual([WINDFALL_DOOR]);
+    expect(getLocationEntrancePath("Earth Temple - Second Chest").steps).toEqual([WINDFALL_DOOR]);
   });
 
   it("prefers the door you came in by when reading that entrance list", () => {
@@ -318,27 +331,147 @@ describe("getLocationEntrancePath", () => {
       area("ET First Room", { dungeon: "Earth Temple", locations: ["Earth Temple - First Chest"] })
     ]);
     // Both routes are one fully logical door, so the open list breaks the tie.
-    expect(getLocationEntrancePath("Earth Temple - First Chest", "Outset Island")).toEqual([
-      "Outset Island -> Outset Link's House"
+    expect(getLocationEntrancePath("Earth Temple - First Chest", "Outset Island")).toEqual({
+      steps: ["Outset Island -> Outset Link's House"],
+      open: []
+    });
+    expect(getLocationEntrancePath("Earth Temple - First Chest", "Windfall Island")).toEqual({
+      steps: [WINDFALL_DOOR],
+      open: []
+    });
+  });
+
+  it("shows each list its own route, with the open one while that is blocked", () => {
+    setupEarthTemple();
+    // From Windfall the locked door is still in the way.
+    expect(getLocationEntrancePath("Earth Temple - Boss Door Chest", "Windfall Island")).toEqual({
+      steps: [WINDFALL_DOOR],
+      open: [FAIRY_DOOR]
+    });
+    expect(getLocationEntrancePath("Earth Temple - Boss Door Chest", "Western Fairy Island")).toEqual({
+      steps: [FAIRY_DOOR],
+      open: []
+    });
+  });
+
+  it("shows a list its own route even when it takes more doors", () => {
+    const FIRST = "Outset Island -> Outset Link's House";
+    const SECOND = "Horseshoe Cave -> Horseshoe Island Past Tentacles";
+    connections = { [WINDFALL_DOOR]: "ET First Room", [FIRST]: "Horseshoe Cave", [SECOND]: "ET First Room" };
+    setWorld([
+      area("Windfall Island", { island: "Windfall Island", exits: ["Windfall Jail"] }),
+      area("Outset Island", { island: "Outset Island", exits: ["Outset Link's House"] }),
+      area("Horseshoe Cave", { exits: ["Horseshoe Island Past Tentacles"] }),
+      area("ET First Room", { dungeon: "Earth Temple", locations: ["Earth Temple - First Chest"] })
     ]);
-    expect(getLocationEntrancePath("Earth Temple - First Chest", "Windfall Island")).toEqual([WINDFALL_DOOR]);
+    const chest = "Earth Temple - First Chest";
+    expect(getLocationEntrancePath(chest, "Outset Island")).toEqual({ steps: [FIRST, SECOND], open: [] });
+    // Nothing leads there from here, or no one list is open: the best one.
+    expect(getLocationEntrancePath(chest, "Earth Temple").steps).toEqual([WINDFALL_DOOR]);
+    expect(getLocationEntrancePath(chest).steps).toEqual([WINDFALL_DOOR]);
+  });
+
+  it("offers no other route when none of them can be walked", () => {
+    setupEarthTemple();
+    locked = new Set(["ET First Room -> ET Mid Room", "ET Boss Door Room -> ET Mid Room"]);
+    setWorld([
+      ...Object.values(areas).filter((entry) => entry.name !== "ET Mid Room"),
+      area("ET Mid Room", { dungeon: "Earth Temple", locations: ["Earth Temple - Mid Chest"] })
+    ]);
+    expect(getLocationEntrancePath("Earth Temple - Mid Chest", "Windfall Island")).toEqual({
+      steps: [WINDFALL_DOOR],
+      open: []
+    });
   });
 
   it("says nothing for a location no shuffled door leads to", () => {
     setupEarthTemple();
-    expect(getLocationEntrancePath("Windfall Island - Maggie Delivery Reward")).toEqual([]);
+    expect(getLocationEntrancePath("Windfall Island - Maggie Delivery Reward")).toEqual({ steps: [], open: [] });
+  });
+});
+
+/** Hyrule isn't somewhere you can sail to, so a route through it says how to get in. */
+describe("routes through Hyrule", () => {
+  const CAVE = "Dragon Roost Island -> Dragon Roost Island Cave";
+  const CHAMBER = "Hyrule Castle Interior -> Hyrule Castle Sword Chamber";
+  const SHARDS = "Tower of the Gods Sector -> Hyrule Castle Front";
+  const HOUSE = "Windfall Island -> Windfall House of Wealth Lower";
+  const SCHOOL = "Windfall School of Joy -> Windfall Island";
+  const CHEST = "Bomb Island - Cave Chest";
+
+  function setupHyrule(recorded: Record<string, string>, { shards = false } = {}) {
+    connections = { [CHAMBER]: "Bomb Island Cave", ...recorded };
+    locked = new Set(shards ? [] : [SHARDS]);
+    setWorld([
+      area("Tower of the Gods Sector", { island: "Tower of the Gods Sector", exits: ["Hyrule Castle Front"] }),
+      area("Hyrule Castle Front", { hintRegion: "Hyrule", exits: ["Tower of the Gods Sector", "Hyrule Castle Interior"] }),
+      area("Hyrule Castle Interior", { hintRegion: "Hyrule", exits: ["Hyrule Castle Sword Chamber", "Hyrule Castle Front"] }),
+      area("Dragon Roost Island", { island: "Dragon Roost Island", exits: ["Dragon Roost Island Cave"] }),
+      area("Windfall Island", { island: "Windfall Island", exits: ["Windfall House of Wealth Lower"] }),
+      area("Windfall School of Joy", { exits: ["Windfall Island"] }),
+      area("Bomb Island Cave", { locations: [CHEST] })
+    ]);
+  }
+
+  it("start with the entrance that leads into Hyrule", () => {
+    setupHyrule({ [CAVE]: "Hyrule Castle Interior" });
+    expect(getLocationEntrancePath(CHEST).steps).toEqual([CAVE, CHAMBER]);
+    // The same in Hyrule's own list, for a door standing there as well.
+    expect(getLocationEntrancePath(CHEST, "Hyrule")).toEqual({ steps: [CAVE, CHAMBER], open: [] });
+    expect(getEntranceSourcePath(CHAMBER, "Hyrule").steps).toEqual([CAVE]);
+  });
+
+  it("count that entrance when compared with another route", () => {
+    setupHyrule({
+      [CAVE]: "Windfall School of Joy",
+      [SCHOOL]: "Hyrule Castle Interior",
+      [HOUSE]: "Windfall School of Joy",
+      "Windfall School of Joy -> Windfall Jail": "Bomb Island Cave"
+    });
+    setWorld([
+      ...Object.values(areas).filter((entry) => entry.name !== "Windfall School of Joy"),
+      area("Windfall School of Joy", { exits: ["Windfall Island", "Windfall Jail"] })
+    ]);
+    // Two doors from an island, against three with the way into Hyrule.
+    expect(getLocationEntrancePath(CHEST).steps).toHaveLength(2);
+    expect(getLocationEntrancePath(CHEST).steps).not.toContain(CHAMBER);
+    expect(getLocationEntrancePath(CHEST, "Hyrule").steps.slice(1)).toEqual([SCHOOL, CHAMBER]);
+  });
+
+  it("start at the Tower of the Gods with every shard", () => {
+    setupHyrule({}, { shards: true });
+    expect(getLocationEntrancePath(CHEST).steps).toEqual([SHARDS, CHAMBER]);
+  });
+
+  it("lose to any route that can be walked while Hyrule is closed", () => {
+    setupHyrule({ [HOUSE]: "Windfall School of Joy", [SCHOOL]: "Bomb Island Cave" });
+    expect(getLocationEntrancePath(CHEST).steps).toEqual([HOUSE, SCHOOL]);
+    expect(getLocationEntrancePath(CHEST, "Hyrule")).toEqual({ steps: [SHARDS, CHAMBER], open: [HOUSE, SCHOOL] });
   });
 });
 
 describe("getEntranceSourcePath", () => {
   it("describes the way to the area the door stands in", () => {
     setupEarthTemple();
-    expect(getEntranceSourcePath("ET Boss Door Room -> ET Mid Room")).toEqual([FAIRY_DOOR]);
+    expect(getEntranceSourcePath("ET Boss Door Room -> ET Mid Room").steps).toEqual([FAIRY_DOOR]);
+  });
+
+  it("goes by the list the door is read in, as a location does", () => {
+    setupEarthTemple();
+    expect(getEntranceSourcePath("ET Boss Door Room -> ET Mid Room", "Windfall Island")).toEqual({
+      steps: [WINDFALL_DOOR],
+      open: [FAIRY_DOOR]
+    });
+  });
+
+  it("stays the best route for a door that isn't in the list being read", () => {
+    setupEarthTemple();
+    expect(getEntrancePathFromAnywhere("ET Boss Door Room -> ET Mid Room", "Windfall Island")).toEqual([FAIRY_DOOR]);
   });
 
   it("is empty for a door you are already standing at", () => {
     setupEarthTemple();
-    expect(getEntranceSourcePath(WINDFALL_DOOR)).toEqual([]);
+    expect(getEntranceSourcePath(WINDFALL_DOOR, "Windfall Island")).toEqual({ steps: [], open: [] });
   });
 });
 
@@ -533,6 +666,58 @@ describe("which bosses the run has to beat", () => {
     setupMarks(["Jalhalla", "Molgera"]);
     options.num_required_dungeons = 3;
     expect(getRequiredBossOptions()).toEqual({});
+  });
+
+  describe("with everything mixed, where another boss can be on a marked sector", () => {
+    const ALL_BUT = (...required: string[]) =>
+      Object.fromEntries(
+        ["Gohma", "Kalle Demos", "Gohdan", "Helmaroc King", "Jalhalla", "Molgera"].map((boss) => [
+          `${boss.replace(" ", "_")}_Required`,
+          required.includes(boss)
+        ])
+      );
+
+    beforeEach(() => {
+      setupMarks(["Jalhalla", "Molgera", "Gohma"]);
+      Object.assign(options, { path_hints: 3, randomize_boss_entrances: true, mix_bosses: true });
+      mixed = true;
+    });
+
+    afterEach(() => {
+      hintBosses();
+      mixed = false;
+    });
+
+    it("goes by the bosses the hints name, found or not", () => {
+      hintBosses("Gohdan", "Molgera", "Gohma");
+      expect(getBossBehindSector("Marked Island 1")).toBe("");
+      expect(getBossBehindSector("Marked Island 2")).toBe("Molgera Battle Arena");
+      expect(getMarkedRequiredBosses()).toEqual({ bosses: ["Molgera", "Gohma"], unresolved: 1 });
+      expect(getRequiredBossOptions()).toEqual(ALL_BUT("Gohdan", "Molgera", "Gohma"));
+    });
+
+    it("doesn't take one without a hint for the last required one while a hint is still to come", () => {
+      hintBosses("Molgera", "Gohma");
+      expect(getMarkedRequiredBosses()).toEqual({ bosses: ["Molgera", "Gohma"], unresolved: 1 });
+      expect(getRequiredBossOptions()).toEqual({});
+    });
+
+    it("does once every hint is in and none named another", () => {
+      hintBosses("Molgera", "Gohma", "Gohma");
+      expect(getRequiredBossOptions()).toEqual(ALL_BUT("Jalhalla", "Molgera", "Gohma"));
+    });
+
+    it("finds the hinted one past another on the same sector", () => {
+      hintBosses("Gohdan", "Molgera", "Gohma");
+      connections["Jalhalla Battle Arena -> Gohma Battle Arena"] = "Gohma Battle Arena";
+      setWorld([
+        area("Marked Island 1", { island: "Marked Island 1", exits: ["Marked Island 1 Cave"] }),
+        area("Jalhalla Battle Arena", { exits: ["Gohma Battle Arena"] }),
+        area("Gohma Battle Arena", {})
+      ]);
+      expect(getArenasBehindSector("Marked Island 1")).toEqual(["Jalhalla Battle Arena", "Gohma Battle Arena"]);
+      expect(getBossBehindSector("Marked Island 1")).toBe("Gohma Battle Arena");
+    });
   });
 
   it("leaves a config that lists them alone", () => {
