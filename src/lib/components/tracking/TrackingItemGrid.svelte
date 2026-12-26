@@ -289,7 +289,8 @@
     >
       &gt;DONE MARKING&lt;
     </button>
-  {:else if ui.hoveredRowName}
+  {/if}
+  {#if ui.hoveredRowName}
     <!-- The full name of whatever is under the pointer: the area a map cell
          stands for, what a hovered entrance would have been without entrance
          rando, or a location's whole name, since the lists shorten those to
@@ -297,7 +298,9 @@
 
          Shares the empty 7th row with the button above, for the same reason:
          the row already exists, so showing it never changes the item column's
-         height - and that height is what drives --map-size. -->
-    <p class="hovered-row-name"><span>{ui.hoveredRowName}</span></p>
+         height - and that height is what drives --map-size. While both are up
+         the name lies over the button's right side, clear of its text; it
+         ignores the pointer, so the button still takes clicks through it. -->
+    <p class="hovered-row-name" class:beside-done={ui.markStartingMode}><span>{ui.hoveredRowName}</span></p>
   {/if}
 </div>

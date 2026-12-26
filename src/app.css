@@ -4322,11 +4322,15 @@ body.popout-window.stream-mode[data-popout="hint-panel"] .popout-section-content
   align-self: center;
   height: 30px;
   margin: 0 3px;
+  padding: 0 8px;
   border: 1px solid var(--accent);
   border-radius: 6px;
   font-size: 0.7rem;
   font-weight: 800;
   letter-spacing: 0.03em;
+  /* At the left end, leaving the rest of the row for the hovered name. */
+  text-align: left;
+  white-space: nowrap;
   cursor: pointer;
 }
 
@@ -4354,6 +4358,29 @@ body.popout-window.stream-mode[data-popout="hint-panel"] .popout-section-content
   line-height: 1.25;
   overflow-wrap: anywhere;
   pointer-events: none;
+}
+
+/* Marking mode: the Done button's text has the first three columns, the name
+   the rest. Long names wrap to a second line, which the row has room for but
+   not a third - the smaller text and padding keep the longest location names
+   ("Thorned Fairy Island - Northeastern Lookout Platform ...") to two. */
+.tracking-item-grid .hovered-row-name.beside-done {
+  grid-column: 4 / span 5;
+  justify-content: flex-end;
+  padding: 0 3px 0 0;
+  font-size: 0.68rem;
+}
+
+.tracking-item-grid .hovered-row-name.beside-done span {
+  padding: 2px 5px;
+}
+
+/* Keeps the name off the chart button at the end of the row. Gives way before
+   the name does, so a long one takes that room too rather than wrapping
+   sooner than it has to. */
+.tracking-item-grid .chart-menu-button ~ .hovered-row-name.beside-done::after {
+  content: "";
+  flex: 0 9999 var(--tracker-slot);
 }
 
 /* The backdrop hugs the text rather than filling the row, and carries its own
