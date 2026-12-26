@@ -26,13 +26,14 @@ import {
   getEntranceConnection,
   getEntranceName,
   getOwnRegion,
+  getRecordedExits,
   getSectorAreaName,
   getTargetEntrances,
   isEntranceUseless,
   type TrackerEntrance
 } from "$lib/logic/entrances";
 import { isLocationMarked } from "$lib/logic/locations";
-import { isOwnDoor, isSamePath, type RecordedPath } from "$lib/logic/recorded-paths";
+import { getDoorsByPlace, isOwnDoor, isSamePath, type RecordedPath } from "$lib/logic/recorded-paths";
 import { readChains } from "$lib/logic/useless-chains";
 import { data } from "$lib/state/data.svelte";
 
@@ -180,8 +181,8 @@ function findCrossedOutAreas(): { areas: FoolishArea[]; chains: Chains | null } 
 function canLeadPastHint(chains: Chains, area: FoolishArea, covered: Set<string>): boolean {
   const { areas } = chains;
   const decoupled = Boolean(data.sphereOptions.decouple_entrances);
-  const doorsIn = getDoorsByPlace(chains);
-  const exitOf = new Map(chains.paths.map(({ source, exit }) => [source.name, exit]));
+  const doorsIn = getDoorsByPlace(chains.doors);
+  const exitOf = getRecordedExits();
 
   const seen = new Set<string>();
   const pending = area.doors.map((door) => ({ door, hinted: true }));
@@ -189,8 +190,6 @@ function canLeadPastHint(chains: Chains, area: FoolishArea, covered: Set<string>
     const { door, hinted } = pending.pop()!;
     if (isEntranceUseless(door)) continue;
     const recorded = exitOf.get(door.name);
-    // Coupled, a way back out is recorded with the way in.
-    if (!recorded && getEntranceConnection(door)) continue;
     // Past the hint, an entrance that isn't explored can lead to anything.
     if (!recorded && !hinted) return true;
 
@@ -237,7 +236,7 @@ function readFoolishArea(
   // Upstream counts Hyrule as part of the sector it is entered from.
   if (regions.has(normalize("Tower of the Gods Sector"))) regions.add(normalize("Hyrule"));
 
-  const doorsIn = getDoorsByPlace(chains);
+  const doorsIn = getDoorsByPlace(chains.doors);
   const shuffled = new Set(chains.doors.map((door) => normalize(door.name)));
   const regionOf = (key: string) =>
     normalize(throughDungeons ? areas[key]?.hintRegion || areas[key]?.island || "" : getOwnRegion(areas[key]));
@@ -260,15 +259,4 @@ function readFoolishArea(
     });
   });
   return { name, kind, places, doors, regionOf };
-}
-
-function getDoorsByPlace(chains: Chains): Map<string, TrackerEntrance[]> {
-  const doorsIn = new Map<string, TrackerEntrance[]>();
-  chains.doors.forEach((door) => {
-    const parent = normalize(door.parent);
-    const doors = doorsIn.get(parent);
-    if (doors) doors.push(door);
-    else doorsIn.set(parent, [door]);
-  });
-  return doorsIn;
 }

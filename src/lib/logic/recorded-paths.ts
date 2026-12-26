@@ -53,6 +53,18 @@ export function readRecordedPaths() {
   return { areas, doors, paths, isSailable, getPlace, leadsTo };
 }
 
+/** Doors by the place they are in, normalized. */
+export function getDoorsByPlace(doors: TrackerEntrance[]): Map<string, TrackerEntrance[]> {
+  const doorsIn = new Map<string, TrackerEntrance[]>();
+  doors.forEach((door) => {
+    const parent = normalize(door.parent);
+    const there = doorsIn.get(parent);
+    if (there) there.push(door);
+    else doorsIn.set(parent, [door]);
+  });
+  return doorsIn;
+}
+
 /** Whether a door is the one an exit comes out of: turn round, and you're going through it. */
 export function isOwnDoor(exit: TrackerEntrance, door: TrackerEntrance): boolean {
   return (

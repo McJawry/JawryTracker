@@ -8,6 +8,7 @@
   import { data } from "$lib/state/data.svelte";
   import { areChartsRandomized } from "$lib/logic/chart-tracking";
   import { clearDungeonAssignment, connectEntrance, getEffectiveEntranceMappings } from "$lib/logic/entrances";
+  import { getFinishedSectors } from "$lib/logic/finished-sectors";
   import { getFoolishSectors } from "$lib/logic/foolish-areas";
   import { describeLastDungeonEntranceReason, getLastDungeonEntrances } from "$lib/logic/last-dungeon-entrance";
   import { WWRSphereEngine } from "$lib/logic";
@@ -51,6 +52,7 @@
   });
 
   const foolishSectors = $derived(getFoolishSectors());
+  const finishedSectors = $derived(getFinishedSectors());
 
   function acceptLastDungeonEntrance() {
     const last = lastDungeonEntrance;
@@ -107,6 +109,7 @@
       areaName={sector}
       targetKind="sector"
       foolish={foolishSectors.has(sector)}
+      finished={finishedSectors.has(sector)}
       entranceBadges={entrancesFor(sector)}
       onEntranceBadgeClear={clearDungeonAssignment}
     />

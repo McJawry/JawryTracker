@@ -44,6 +44,7 @@
     hintIconsOutside = false,
     dimmed = false,
     foolish = false,
+    finished = false,
     mark = null
   }: {
     areaName: string;
@@ -60,6 +61,8 @@
     dimmed?: boolean;
     /** Hinted foolish, with nothing left to go there for. A sector gets a cross over it. */
     foolish?: boolean;
+    /** Everything there and behind its entrances done, hinted or not. The same cross. */
+    finished?: boolean;
     /** A dungeon's boss: crossed out as not required, or checked as beaten. */
     mark?: "cross" | "check" | null;
   } = $props();
@@ -196,7 +199,9 @@
     ? `${areaName} - ${blockedReason}`
     : foolish
       ? `${areaName} - foolish: nothing useful here or behind its entrances`
-      : areaName}
+      : finished
+        ? `${areaName} - nothing left here or behind its entrances`
+        : areaName}
   data-area-name={areaName}
   data-target-kind={targetKind}
   onclick={handleClick}
@@ -204,9 +209,9 @@
   onmouseenter={() => showHoveredRowName(sectorChart ? `${areaName} - ${sectorChart}` : areaName)}
   onmouseleave={clearHoveredRowName}
 >
-  {#if foolish && targetKind === "sector"}
+  {#if (foolish || finished) && targetKind === "sector"}
     <!-- First, so the hints, markers and count are drawn over it. -->
-    <svg class="sector-foolish-cross" viewBox="0 0 24 24" preserveAspectRatio="none" aria-label="Foolish">
+    <svg class="sector-cross" viewBox="0 0 24 24" preserveAspectRatio="none" aria-label={foolish ? "Foolish" : "Nothing left"}>
       <path d="M3 3 L21 21 M21 3 L3 21" />
     </svg>
   {/if}

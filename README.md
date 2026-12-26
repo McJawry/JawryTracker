@@ -104,6 +104,8 @@ The tracker is split into sections: **Control Panel**, **Main Tracker**, **Spher
 - **Display item on location list**: show the icon of the item recorded at each location in the
   location lists.
 - **Location tooltip size**: how large the requirement tooltip is drawn.
+- **Cross opacity**: how strongly the crosses over sectors on the [map](#sea-chart) are drawn. At
+  0% they're hidden. It's saved with your color presets in **Settings → Appearance**.
 - **Randomizer app folder** (⚠️ while none is set): **Change folder** picks the folder the
   randomizer app is in and syncs from it. **Sync** re-reads `config.yaml` from that folder, and
   the result shows underneath.
@@ -201,9 +203,17 @@ The map shows all 49 sectors of the Great Sea.
   - A **-** means the seed puts no locations there, and it has no shuffled entrances either.
 - **Hint icons** show the items your notes place in that sector. **Ho Ho** and **Blue Chu**
   markers sit along the top and fade once marked.
-- A **red cross** over a sector means it's foolish, from a `foolish` line or a `no` line naming it.
-  Nothing useful is there or behind its entrances, so there's no point in going back in when
-  another entrance brings you out there. These foolish sectors aren't crossed out:
+- A **red cross** over a sector means there's no point in going there, or in going back in when
+  another entrance brings you out there. A sector gets one when nothing is left there: all its
+  locations are checked, and each of its entrances is marked useless or has nothing left behind it.
+  One the seed puts nothing in is crossed out from the start. Uncheck something, or bring an
+  entrance back, and the cross is gone. It stays uncrossed while:
+  - An entrance there isn't explored, unless nothing it could still lead to has anything left.
+  - It's marked as leading to a required boss that hasn't been found yet.
+  - Its **Ho Ho** isn't marked. **Blue Chu** markers don't count, as no single jelly is needed.
+  - Something left elsewhere sends you there, like Forest Haven's water for the withered trees.
+- A **foolish** sector, from a `foolish` line or a `no` line naming it, is crossed out before all of
+  that is done, as nothing useful is there or behind its entrances. These ones aren't:
   - One marked as leading to a required boss, or known to, until that boss is beaten.
   - One with an entrance, in it or in a room behind it, that leads or could still lead to a part of
     another area you can't sail to, like the top of Overlook Island. The hint says nothing about
@@ -563,7 +573,8 @@ Open **Settings** from the Control Panel.
   - **Stream mode** makes the Hint Panel see-through and paints a **stream backdrop** color
     behind the hint panel, item grid and dungeon row, ready for a chroma key.
   - **Presets** has built-in color sets.
-  - **Custom Color Presets** saves your own.
+  - **Custom Color Presets** saves your own, with the map's **Cross opacity** from the tracker
+    settings (⚙️).
 - **Layout**:
   - Save and load window layouts, or **Reset layout to default**.
   - **Import portable preferences…** copies the layout and every preset from an older copy of

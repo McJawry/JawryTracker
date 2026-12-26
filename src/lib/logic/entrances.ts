@@ -618,6 +618,15 @@ export function getDuplicateTargets(source: TrackerEntrance): TrackerExit[] {
     .sort((first, second) => compareByPoolOrder(first.exit, second.exit));
 }
 
+/** Whether an entrance that isn't explored could still come out at any of these exits, as the one duplicate included. */
+export function canStillLeadToAny(source: TrackerEntrance, exits: TrackerEntrance[]): boolean {
+  const { claimed } = getResolvedConnections();
+  const isClaimed = (exit: TrackerEntrance) => claimed.has(normalize(exit.name));
+  if (exits.some((exit) => canLeadTo(source, exit) && !isClaimed(exit) && !isSpareExit(exit))) return true;
+  if (!canBeDuplicate(source) || isDuplicateRecorded()) return false;
+  return exits.some((exit) => exit.poolType === source.poolType && isClaimed(exit));
+}
+
 /** The same at the other end: the entrances that could be the second one leading to an exit. */
 export function getDuplicateSources(exit: TrackerEntrance): TrackerEntrance[] {
   if (!canBeDuplicate(exit) || isDuplicateRecorded()) return [];
@@ -741,6 +750,23 @@ export function getEntranceDestinationForEdge(edgeName: string): string {
 
 export function getEntranceConnection(entrance: TrackerEntrance): string {
   return getResolvedConnections().destinations.get(normalize(entrance.name)) ?? "";
+}
+
+/**
+ * The exit each recorded entrance comes out of, by the entrance's name. Coupled,
+ * the ways back are among them, which getExits leaves out.
+ */
+export function getRecordedExits(): Map<string, TrackerEntrance> {
+  const byEdge = new Map(getShuffledEntrances().map((entrance) => [normalize(entrance.name), entrance]));
+  const exits = new Map<string, TrackerEntrance>();
+  getResolvedConnections().claimed.forEach((sources, edge) => {
+    const exit = byEdge.get(edge);
+    sources.forEach((source) => {
+      const entrance = byEdge.get(source);
+      if (entrance && exit) exits.set(entrance.name, exit);
+    });
+  });
+  return exits;
 }
 
 /** True when this entrance was recorded directly rather than worked out. */

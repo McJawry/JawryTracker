@@ -176,6 +176,8 @@ export interface Settings {
    * can dwarf what it is describing.
    */
   tooltipScale: number;
+  /** How strongly the crosses over sectors on the map are drawn, as a percentage. Saved with the colors. */
+  sectorCrossOpacity: number;
   streamMode: boolean;
   parsedHintsFilters: boolean;
   automaticMode: boolean;
@@ -299,6 +301,7 @@ export const DEFAULT_SETTINGS: Settings = {
   rightClickClearsDependentLocations: true,
   highlightingLocationClearsIt: false,
   tooltipScale: 100,
+  sectorCrossOpacity: 45,
   streamMode: false,
   parsedHintsFilters: true,
   automaticMode: false,

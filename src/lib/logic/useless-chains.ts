@@ -151,7 +151,9 @@ export function readChains() {
   };
   const isCrossed = (door: TrackerEntrance) => crossed.has(normalize(door.name)) || isEntranceUseless(door);
 
-  const hasChecksLeft = (key: string) => getAreaLocations(areas[key]).some((location) => remaining.has(normalize(location)));
+  /** By the world's name for it. */
+  const isLeft = (location: string) => remaining.has(normalize(location));
+  const hasChecksLeft = (key: string) => getAreaLocations(areas[key]).some(isLeft);
 
   /** Whether everything a path comes out to is checked or crossed out. */
   const isDoneWith = (path: RecordedPath) => {
@@ -167,7 +169,7 @@ export function readChains() {
     );
   };
 
-  return { areas, doors, paths, cross, isCrossed, isSailable, getPlace, leadsTo, hasChecksLeft, isDoneWith };
+  return { areas, doors, paths, cross, isCrossed, isSailable, getPlace, leadsTo, isLeft, hasChecksLeft, isDoneWith };
 }
 
 /** Coupled, the far end of another way in: back out to somewhere you can sail to. */

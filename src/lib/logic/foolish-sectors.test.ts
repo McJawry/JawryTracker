@@ -234,6 +234,20 @@ describe("spots you can't sail to, which a foolish hint says nothing about", () 
     expect(sectors()).toEqual(["Overlook Island", "Shark Island"]);
   });
 
+  it("count coupled when they were found from the ledge, and lead out of a room behind the sector", () => {
+    setSeed("Race Mode", true, { ...FULL, decouple_entrances: false });
+    const ledgeDoor = "Forest Haven Exterior West Lower Ledge -> Forest Haven Interior West Lower Ledge";
+    record(SHARK_CAVE, "Forest Haven -> Forest Haven Interior");
+    record(LEDGE_CAVE, ledgeDoor);
+    sphere.uselessEntrances = entrances
+      .getShuffledEntrances()
+      .filter((door) => door.parent.startsWith("Forest Haven Interior") && !entrances.isEntranceConnected(door))
+      .map((door) => door.name);
+    expect(sectors()).toEqual([]);
+    check(CHU);
+    expect(sectors()).toEqual(["Shark Island"]);
+  });
+
   it("can be on foot from a room an entrance could lead to", () => {
     setSeed("Race Mode", false);
     expect(sectors()).toEqual(["Shark Island"]);
